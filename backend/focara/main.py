@@ -7,8 +7,10 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from focara.ai.jobs import JobRunner
+from focara.api.ai_jobs import router as ai_jobs_router
 from focara.api.config import router as config_router
-from focara.api.deps import get_config, get_engine
+from focara.api.deps import get_ai_provider, get_config, get_engine
 from focara.api.habits import router as habits_router
 from focara.api.logs import router as logs_router
 from focara.api.projects import router as projects_router
@@ -63,9 +65,26 @@ async def _habit_loop() -> None:
         await asyncio.sleep(HABIT_CHECK_INTERVAL_SECONDS)
 
 
+def _override(dep):
+    return app.dependency_overrides.get(dep, dep)
+
+
+def _job_runner() -> JobRunner:
+    return JobRunner(
+        engine_factory=lambda: _override(get_engine)(),
+        provider_factory=lambda: _override(get_ai_provider)(),
+        max_concurrency=_override(get_config)().ai.max_concurrency,
+    )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(_release_loop()), asyncio.create_task(_habit_loop())]
+    tasks = [
+        asyncio.create_task(_release_loop()),
+        asyncio.create_task(_habit_loop()),
+        # 起動時に中断ジョブを回収し、AI ジョブを上限の範囲で実行し続ける
+        asyncio.create_task(_job_runner().run_forever()),
+    ]
     try:
         yield
     finally:
@@ -81,6 +100,7 @@ app.include_router(schedule_router)
 app.include_router(properties_router)
 app.include_router(logs_router)
 app.include_router(habits_router)
+app.include_router(ai_jobs_router)
 
 
 @app.get("/api/health")

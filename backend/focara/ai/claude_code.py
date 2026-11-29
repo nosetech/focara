@@ -104,6 +104,9 @@ class ClaudeCodeProvider(AIProvider):
         self.log_retention_days = log_retention_days
         self._env = env
         self._now = now
+        # 実行中の子プロセス。terminate で止めるため保持する
+        self._processes: set[subprocess.Popen] = set()
+        self._lock = threading.Lock()
 
     @classmethod
     def from_config(cls, config: Config) -> ClaudeCodeProvider:
@@ -114,6 +117,19 @@ class ClaudeCodeProvider(AIProvider):
             timeout_seconds=config.ai.timeout_seconds,
             log_retention_days=config.ai.log_retention_days,
         )
+
+    def terminate(self) -> None:
+        """実行中の子プロセスのグループに SIGTERM を送る。
+
+        待機と SIGKILL への切り替えは run 側(_terminate)が行うため、ここでは待たない。
+        """
+        with self._lock:
+            processes = list(self._processes)
+        for process in processes:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
 
     def build_command(self, request: AIRequest, session_id: str) -> list[str]:
         command = [
@@ -169,31 +185,37 @@ class ClaudeCodeProvider(AIProvider):
                     session_id=session_id,
                 ) from e
 
-            lines: list[str] = []
-            reader = threading.Thread(
-                target=_pump, args=(process, log, lines), name="claude-output", daemon=True
-            )
-            reader.start()
-            # 大きなプロンプトで書き込みが詰まってもタイムアウト判定できるよう、別スレッドで書く
-            threading.Thread(
-                target=_write_prompt, args=(process, request.prompt), daemon=True
-            ).start()
+            with self._lock:
+                self._processes.add(process)
             try:
-                returncode = process.wait(timeout=self.timeout_seconds)
-            except subprocess.TimeoutExpired:
+                lines: list[str] = []
+                reader = threading.Thread(
+                    target=_pump, args=(process, log, lines), name="claude-output", daemon=True
+                )
+                reader.start()
+                # 大きなプロンプトで書き込みが詰まってもタイムアウト判定できるよう、別スレッドで書く
+                threading.Thread(
+                    target=_write_prompt, args=(process, request.prompt), daemon=True
+                ).start()
+                try:
+                    returncode = process.wait(timeout=self.timeout_seconds)
+                except subprocess.TimeoutExpired:
+                    _terminate(process)
+                    reader.join()
+                    log.write(f"タイムアウト: {self.timeout_seconds} 秒を超えたため停止しました\n")
+                    raise AITimeoutError(
+                        f"AI の実行が {self.timeout_seconds} 秒を超えたため停止しました",
+                        log_path=log_path,
+                        session_id=session_id,
+                    ) from None
+                # 本体の終了後も孫プロセスが標準出力を握ったまま残ると読み取りが終わらないため、
+                # 同じプロセスグループの残りを止めてから読み取りを待つ
                 _terminate(process)
-                reader.join()
-                log.write(f"タイムアウト: {self.timeout_seconds} 秒を超えたため停止しました\n")
-                raise AITimeoutError(
-                    f"AI の実行が {self.timeout_seconds} 秒を超えたため停止しました",
-                    log_path=log_path,
-                    session_id=session_id,
-                ) from None
-            # 本体の終了後も孫プロセスが標準出力を握ったまま残ると読み取りが終わらないため、
-            # 同じプロセスグループの残りを止めてから読み取りを待つ
-            _terminate(process)
-            reader.join(timeout=_KILL_GRACE_SECONDS)
-            log.write(f"exit: {returncode}\n")
+                reader.join(timeout=_KILL_GRACE_SECONDS)
+                log.write(f"exit: {returncode}\n")
+            finally:
+                with self._lock:
+                    self._processes.discard(process)
 
         return _to_result(parse_result_event(lines), returncode, session_id, log_path)
 

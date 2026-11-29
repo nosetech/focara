@@ -56,6 +56,8 @@ class AiConfig:
     timeout_seconds: int = 600
     # logs/ai/ の実行ログを保持する日数。
     log_retention_days: int = 30
+    # AI ジョブの同時実行数。超えた分は pending のまま待つ(利用枠を意図せず消費しないため)。
+    max_concurrency: int = 1
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,11 @@ def parse_config(raw: Any) -> Config:
     log = _section(raw, "log", {"dir"})
     ui = _section(raw, "ui", {"day_end_hour"})
     habit = _section(raw, "habit", {"generate_ahead_days"})
-    ai = _section(raw, "ai", {"workdir", "claude_command", "timeout_seconds", "log_retention_days"})
+    ai = _section(
+        raw,
+        "ai",
+        {"workdir", "claude_command", "timeout_seconds", "log_retention_days", "max_concurrency"},
+    )
 
     cfg = Config(
         instance=_string(raw.get("instance", d.instance), "instance"),
@@ -175,6 +181,9 @@ def parse_config(raw: Any) -> Config:
                 "ai.log_retention_days",
                 1,
                 3650,
+            ),
+            max_concurrency=_int_range(
+                ai.get("max_concurrency", d.ai.max_concurrency), "ai.max_concurrency", 1, 16
             ),
         ),
     )

@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -183,6 +184,30 @@ def test_timeout(tmp_path: Path, stub: Path) -> None:
     log = e.value.log_path.read_text()
     assert "started" in log
     assert "タイムアウト" in log
+
+
+def test_terminate_stops_running_process(tmp_path: Path, stub: Path) -> None:
+    provider = make_provider(tmp_path, stub, "sleep", timeout=60)
+    errors: list[Exception] = []
+
+    def run() -> None:
+        try:
+            provider.run(AIRequest(prompt="x"))
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+
+    thread = threading.Thread(target=run)
+    started = time.monotonic()
+    thread.start()
+    while not provider._processes:
+        assert time.monotonic() - started < 10
+        time.sleep(0.05)
+    provider.terminate()
+    thread.join(timeout=20)
+    assert not thread.is_alive()
+    assert isinstance(errors[0], AIExecutionError)
+    assert not provider._processes
+    provider.terminate()  # 実行中が無くても失敗しない
 
 
 def test_leftover_child_does_not_block(tmp_path: Path, stub: Path) -> None:

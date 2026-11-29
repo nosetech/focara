@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -24,6 +25,7 @@ TASK_LOG_ACTIONS = ("completed", "postponed")
 RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
 PROPERTY_TYPES = ("string", "number", "date", "duration")
+AI_JOB_STATUSES = ("pending", "running", "succeeded", "failed")
 
 
 class UTCDateTime(TypeDecorator):
@@ -316,3 +318,22 @@ class TaskLog(Base):
 
     task: Mapped[Task | None] = relationship(back_populates="logs")
     habit: Mapped[Habit | None] = relationship(back_populates="logs")
+
+
+class AIJob(Base):
+    """AI 実行のジョブ。状態は pending → running → succeeded | failed と遷移する。"""
+
+    __tablename__ = "ai_jobs"
+    __table_args__ = (CheckConstraint(_in("status", AI_JOB_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 用途(例: schedule_suggestion)。用途ごとに登録したハンドラで実行する
+    kind: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", index=True)
+    params: Mapped[dict | None] = mapped_column(JSON)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    log_path: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

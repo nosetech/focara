@@ -33,3 +33,5 @@ ai:
   timeout_seconds: 600
   # 実行ログ(log.dir 配下の ai/)の保持日数(1〜3650)
   log_retention_days: 30
+  # AI ジョブの同時実行数(1〜16)。超えた分は待機する(サブスクリプションの利用枠を意図せず消費しないため)
+  max_concurrency: 1
