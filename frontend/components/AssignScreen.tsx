@@ -54,14 +54,13 @@ function AssignScreenBody({ date }: { date: Date }) {
   const [selId, setSelId] = useState<number | null>(null);
   // 選択日の休日(祝日・独自休日)。取得できないときは空のまま(土日だけで判定する)
   const [dayHolidays, setDayHolidays] = useState<Holiday[]>([]);
-  // 未割り当て列の種別フィルタ。日付を変えたら既定(auto)に戻すため、選んだ日と組で持つ
-  const [picked, setPicked] = useState<DayFilter>("auto");
-  const [pickedDay, setPickedDay] = useState(day);
-  const filter = pickedDay === day ? picked : "auto";
-  const setFilter = (f: DayFilter) => {
-    setPicked(f);
-    setPickedDay(day);
-  };
+  // 未割り当て列の種別フィルタ。日付を変えたら既定(auto)に戻す(A→B→A と往復しても戻ったまま)
+  const [filter, setFilter] = useState<DayFilter>("auto");
+  const [filterDay, setFilterDay] = useState(day);
+  if (filterDay !== day) {
+    setFilterDay(day);
+    setFilter("auto");
+  }
   const busy = useRef(false);
 
   const fetchAll = useCallback(
