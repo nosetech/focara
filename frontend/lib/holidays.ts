@@ -130,17 +130,25 @@ export function formatImportResult(r: ImportResult): string {
 export function parseImportError(body: unknown): {
   message: string;
   errors: ImportLineError[];
+  /** backend がエラーを打ち切ったか(実際のエラーは errors より多い) */
+  truncated: boolean;
 } {
   const fallback = {
     message: "取り込めませんでした。もう一度お試しください",
     errors: [],
+    truncated: false,
   };
   if (typeof body !== "object" || body === null || !("detail" in body))
     return fallback;
   const detail = (body as { detail: unknown }).detail;
-  if (typeof detail === "string") return { message: detail, errors: [] };
+  if (typeof detail === "string")
+    return { message: detail, errors: [], truncated: false };
   if (typeof detail !== "object" || detail === null) return fallback;
-  const d = detail as { message?: unknown; errors?: unknown };
+  const d = detail as {
+    message?: unknown;
+    errors?: unknown;
+    truncated?: unknown;
+  };
   const errors = Array.isArray(d.errors)
     ? d.errors.filter(
         (e): e is ImportLineError =>
@@ -153,6 +161,7 @@ export function parseImportError(body: unknown): {
   return {
     message: typeof d.message === "string" ? d.message : fallback.message,
     errors,
+    truncated: d.truncated === true,
   };
 }
 

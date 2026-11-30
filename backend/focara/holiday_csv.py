@@ -21,6 +21,8 @@ class ParseResult:
     rows: list[tuple[date, str]] = field(default_factory=list)
     # (行番号, メッセージ)。行番号はファイル上の1始まり
     errors: list[tuple[int, str]] = field(default_factory=list)
+    # エラーが MAX_ERRORS 件を超えて打ち切ったか
+    truncated: bool = False
 
 
 class CsvDecodeError(ValueError):
@@ -58,15 +60,20 @@ def parse(data: bytes) -> ParseResult:
     text = decode(data)
     seen: dict[date, int] = {}
     reader = csv.reader(io.StringIO(text))
+    first_row = True
     for cols in reader:
         index = reader.line_num
         if not cols or all(not c.strip() for c in cols):
             continue
         first = cols[0].strip()
         parsed = _parse_date(first)
-        if parsed is None and index == 1 and not _DATE_RE.match(first):
-            continue  # 1行目で1列目が日付の形でなければヘッダとみなす
+        # 最初の(空行でない)行で、1列目が日付の形でなければヘッダとみなす
+        is_header = first_row and parsed is None and not _DATE_RE.match(first)
+        first_row = False
+        if is_header:
+            continue
         if len(result.errors) >= MAX_ERRORS:
+            result.truncated = True
             break
         if len(cols) < 2:
             result.errors.append((index, "列の数が足りません"))

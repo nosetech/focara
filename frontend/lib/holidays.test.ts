@@ -93,12 +93,21 @@ test("取り込みエラーの本文を読む", () => {
         errors: [{ line: 3, message: "日付の形式が不正です" }, { bad: 1 }],
       },
     }),
-    { message: "不正", errors: [{ line: 3, message: "日付の形式が不正です" }] },
+    {
+      message: "不正",
+      errors: [{ line: 3, message: "日付の形式が不正です" }],
+      truncated: false,
+    },
   );
   assert.deepEqual(parseImportError({ detail: "大きすぎます" }), {
     message: "大きすぎます",
     errors: [],
+    truncated: false,
   });
+  assert.ok(
+    parseImportError({ detail: { message: "m", errors: [], truncated: true } })
+      .truncated,
+  );
   assert.equal(parseImportError("x").errors.length, 0);
   assert.equal(formatLineError({ line: 3, message: "m" }), "3行目: m");
   assert.equal(formatLineError({ line: 0, message: "m" }), "m");

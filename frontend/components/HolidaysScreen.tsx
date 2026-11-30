@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
@@ -43,29 +43,36 @@ const chevron = (d: string) => (
 
 /** 整理画面の「休日」。年ごとの祝日・独自休日の一覧と、追加・編集・CSV取り込みのパネル。 */
 export function HolidaysScreen() {
-  const { date, panelEl, toolbarEl, setScreenSub, showToast } = useOrganize();
+  const { panelEl, toolbarEl, setScreenSub, showToast } = useOrganize();
   const desktop = useIsDesktop();
-  // 今日の年はハイドレーション後に決まる(シェルの date が入るまでは読み込み中)
+  // 今日の年はハイドレーション後に決める(静的生成したHTMLとずれないように。それまでは読み込み中)
   const [year, setYear] = useState<number | null>(null);
+  // 再取得は常に表示中の年で行う(年を移ったあとの元に戻す・保存でも)
+  const yearRef = useRef<number | null>(null);
+  // 年を素早く切り替えたとき、古い年の応答で一覧を上書きしないための要求番号
+  const requestId = useRef(0);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [load, setLoad] = useState<Load>("loading");
   const [panel, setPanel] = useState<HolidayPanel | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (date && year === null) setYear(date.getFullYear());
-  }, [date, year]);
+    setYear(new Date().getFullYear());
+  }, []);
 
   const fetchYear = useCallback(
     async (y: number, initial: boolean) => {
+      const id = ++requestId.current;
       if (initial) setLoad("loading");
       try {
         const list = await apiFetch<Holiday[]>("/holidays", {
           query: { year: y },
         });
+        if (id !== requestId.current) return;
         setHolidays(list);
         setLoad("ready");
       } catch {
+        if (id !== requestId.current) return;
         if (initial) setLoad("error");
         else showToast({ msg: "更新できませんでした。もう一度お試しください" });
       }
@@ -74,9 +81,15 @@ export function HolidaysScreen() {
   );
 
   useEffect(() => {
+    yearRef.current = year;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (year !== null) void fetchYear(year, true);
   }, [year, fetchYear]);
+
+  /** 表示中の年を取り直す(読み込み中表示にはしない) */
+  const refresh = useCallback(() => {
+    if (yearRef.current !== null) void fetchYear(yearRef.current, false);
+  }, [fetchYear]);
 
   useEffect(() => {
     setScreenSub(
@@ -116,8 +129,8 @@ export function HolidaysScreen() {
     });
     setPanel({ mode: "edit", holiday: saved });
     const savedYear = Number(saved.date.slice(0, 4));
-    if (savedYear !== year) setYear(savedYear);
-    else void fetchYear(savedYear, false);
+    if (savedYear !== yearRef.current) setYear(savedYear);
+    else refresh();
   };
 
   const remove = async () => {
@@ -129,7 +142,7 @@ export function HolidaysScreen() {
       throw new Error(errorMessage(e, "削除できませんでした"));
     }
     setPanel(null);
-    if (year !== null) void fetchYear(year, false);
+    refresh();
     showToast({
       msg: `「${h.name}」を削除しました`,
       undo: () => {
@@ -137,9 +150,7 @@ export function HolidaysScreen() {
           method: "POST",
           body: { date: h.date, name: h.name },
         })
-          .then(() => {
-            if (year !== null) void fetchYear(year, false);
-          })
+          .then(refresh)
           .catch(() =>
             showToast({ msg: "元に戻せませんでした。もう一度お試しください" }),
           );
@@ -223,9 +234,7 @@ export function HolidaysScreen() {
       onSave={save}
       onDelete={remove}
       onOpenImport={openImport}
-      onImported={() => {
-        if (year !== null) void fetchYear(year, false);
-      }}
+      onImported={refresh}
     />
   ) : null;
   const panelContent = desktop

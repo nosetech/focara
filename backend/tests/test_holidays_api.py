@@ -65,7 +65,16 @@ def test_parse_reports_line_numbers():
 
 def test_parse_caps_errors():
     text = HEADER + "".join(f"x{i},a\r\n" for i in range(MAX_ERRORS + 5))
-    assert len(parse(sjis(text)).errors) == MAX_ERRORS
+    result = parse(sjis(text))
+    assert len(result.errors) == MAX_ERRORS
+    assert result.truncated
+    assert not parse(sjis(HEADER + "x,a\r\n")).truncated
+
+
+def test_parse_header_after_blank_lines():
+    result = parse(sjis("\r\n\r\n" + CSV))
+    assert result.errors == []
+    assert len(result.rows) == 3
 
 
 def test_parse_header_only_is_error():
@@ -110,6 +119,7 @@ def test_import_invalid_csv_changes_nothing(client):
     assert res.status_code == 422
     detail = res.json()["detail"]
     assert detail["errors"] == [{"line": 3, "message": "日付の形式が不正です（2026/13/1）"}]
+    assert detail["truncated"] is False
     assert client.get("/api/holidays").json() == []
 
 

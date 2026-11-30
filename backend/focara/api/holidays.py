@@ -80,7 +80,7 @@ def list_holidays(
         query = query.where(Holiday.date >= start)
     if end is not None:
         query = query.where(Holiday.date <= end)
-    # national < custom の辞書順で、祝日を先に並べる
+    # kind の降順("national" > "custom")で、同じ日は祝日を先に並べる
     return list(session.scalars(query.order_by(Holiday.date, Holiday.kind.desc(), Holiday.id)))
 
 
@@ -144,6 +144,8 @@ async def import_holidays(request: Request, session: SessionDep) -> ImportResult
             {
                 "message": "CSVに不正な行があるため、取り込みませんでした",
                 "errors": [{"line": line, "message": msg} for line, msg in parsed.errors],
+                # errors を打ち切ったか(画面は「ほか N件以上」と表示する)
+                "truncated": parsed.truncated,
             },
         )
 

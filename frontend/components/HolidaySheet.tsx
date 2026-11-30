@@ -409,6 +409,7 @@ function ImportView({ onClose, onImported }: HolidaySheetProps) {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<ImportLineError[]>([]);
+  const [truncated, setTruncated] = useState(false);
 
   const pick = (f: File | undefined) => {
     if (!f) return;
@@ -445,9 +446,11 @@ function ImportView({ onClose, onImported }: HolidaySheetProps) {
           : {
               message: "通信できませんでした。もう一度お試しください",
               errors: [],
+              truncated: false,
             };
       setMessage(parsed.message);
       setErrors(parsed.errors);
+      setTruncated(parsed.truncated);
       setPhase("invalid");
     }
   };
@@ -616,8 +619,8 @@ function ImportView({ onClose, onImported }: HolidaySheetProps) {
               )}
               {more > 0 && (
                 <div className={styles.errMore}>
-                  ほか <span className={styles.mono}>{more}</span>
-                  件のエラーがあります
+                  ほか <span className={styles.mono}>{more}</span>件
+                  {truncated ? "以上" : ""}のエラーがあります
                 </div>
               )}
             </div>
