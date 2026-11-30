@@ -127,6 +127,7 @@ def test_ai_defaults() -> None:
         600,
         30,
     )
+    assert ai.max_concurrency == 1
 
 
 def test_ai_applied() -> None:
@@ -137,12 +138,14 @@ def test_ai_applied() -> None:
                 "claude_command": "/usr/local/bin/claude",
                 "timeout_seconds": 1,
                 "log_retention_days": 3650,
+                "max_concurrency": 16,
             }
         }
     ).ai
     assert ai.workdir == "/srv/focara-ai"
     assert ai.claude_command == "/usr/local/bin/claude"
     assert (ai.timeout_seconds, ai.log_retention_days) == (1, 3650)
+    assert ai.max_concurrency == 16
 
 
 def test_dist_example_is_valid() -> None:
@@ -163,6 +166,9 @@ def test_dist_example_is_valid() -> None:
         {"log_retention_days": 0},
         {"log_retention_days": 3651},
         {"log_retention_days": 1.5},
+        {"max_concurrency": 0},
+        {"max_concurrency": 17},
+        {"max_concurrency": True},
         {"unknown": 1},
     ],
 )

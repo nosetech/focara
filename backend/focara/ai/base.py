@@ -81,3 +81,9 @@ class AIProvider(ABC):
     @abstractmethod
     def run(self, request: AIRequest) -> AIResult:
         """依頼を実行して結果を返す。失敗時は AIError のサブクラスを送出する。"""
+
+    def terminate(self) -> None:  # noqa: B027  任意で上書きするフック
+        """実行中の run を止める(バックエンド停止時に別スレッドから呼ぶ)。既定は何もしない。
+
+        止められた run は AIError のサブクラスを送出して戻る。
+        """

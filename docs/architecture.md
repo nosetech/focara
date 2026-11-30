@@ -128,7 +128,12 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
 - **実装**(`backend/focara/ai/`): `AIProvider.run(AIRequest) -> AIResult`。`AIRequest` はプロンプト・許可ツール(`allowed_tools`)・継続する `session_id`(省略時は新規)・追加のシステムプロンプトを持つ。プロンプトは引数でなく標準入力で渡す。失敗は種別の分かる例外(`AIRateLimitError`(429等) / `AIExecutionError`(`is_error`・異常終了・結果なし) / `AITimeoutError` / `AICommandNotFoundError`、いずれも `AIError` のサブクラスでログのパスを持つ)で返す。
   - 設定: `ai.workdir`(既定 `data/ai`) / `ai.claude_command`(既定 `claude`) / `ai.timeout_seconds`(既定600) / `ai.log_retention_days`(既定30)。ログは `log.dir` 配下の `ai/<timestamp>.log`。
   - 子プロセスには `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_BASE_URL`(APIキー課金・接続先の差し替えを防ぐ)、`CLAUDECODE` 等(入れ子判定)、`FOCARA_CONFIG` を渡さない。タイムアウト時はプロセスグループごと停止する。
-- 実行はAPIリクエスト内で完結させず、`ai_jobs` 相当のジョブとして記録し、状態（pending / running / succeeded / failed）と結果・エラーを残す。結果はジョブから取得する。
+- 実行はAPIリクエスト内で完結させず、`ai_jobs` 相当のジョブとして記録し、状態（pending / running / succeeded / failed。実行前にキャンセルしたものは cancelled）と結果・エラーを残す。結果はジョブから取得する。
+  - **実装**(`backend/focara/ai/jobs.py`): 用途(`kind`)ごとに `register_handler(kind, handler)` でハンドラ(`(AIProvider, params) -> result`)を登録し、用途別の機能が `enqueue(session, kind, params)` で `pending` のジョブを積む(汎用の登録APIは公開しない)。`lifespan` の常駐ループ(`JobRunner.run_forever`)が古い順に取り出して `running` にし、`asyncio.to_thread` で実行して `succeeded`(`result`)/ `failed`(`error`)と実行ログのパス(`log_path`)を保存する。失敗は自動リトライしない。
+  - ハンドラの結果は dict か None(APIで返せる JSON)に限り、それ以外は `failed` にする。ハンドラの登録は用途別モジュールの import 時に行い、ワーカーの開始前に済ませる。
+  - 起動時に `running` のまま残っているジョブ(前回の異常終了)は `failed`(中断)にする。バックエンドの停止時も、実行中のジョブを `failed`(中断)にしてから `AIProvider.terminate()` で `claude` の子プロセスを止める(別プロセスグループのため、止めないと停止後も利用枠を消費し続ける)。
+  - 結果の保存に失敗(DBロック等)したら再試行し、それでも保存できなければ `failed`(結果を保存できませんでした)にする。
+  - API: `GET /api/ai/jobs`(新しい順。`status` / `kind` / `limit` で絞り込み)、`GET /api/ai/jobs/{id}`、`POST /api/ai/jobs/{id}/cancel`(`pending` のみ。`cancelled` にする。それ以外は409)。
 - Claude Code の利用上限はアプリ側で設けない。上限到達（429等）や異常終了は、ジョブを `failed` にしてエラー内容を返す。
-- 同時実行数は設定で制限する（既定1）。サブスクリプションの利用枠を意図せず消費しないようにするため。
+- 同時実行数は設定 `ai.max_concurrency`(既定1、1〜16)で制限する。超えた分は `pending` のまま待つ。サブスクリプションの利用枠を意図せず消費しないようにするため。
 - フェーズ計画上、AI基盤の実装は Phase 4 で行う。MVP（Phase 0〜3）では `AIProvider` のインターフェース定義の要否も含め、実装しない。
