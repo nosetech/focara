@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
+from datetime import date as date_type
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -26,6 +28,7 @@ RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
 PROPERTY_TYPES = ("string", "number", "date", "duration")
 AI_JOB_STATUSES = ("pending", "running", "succeeded", "failed", "cancelled")
+HOLIDAY_KINDS = ("national", "custom")
 
 
 class UTCDateTime(TypeDecorator):
@@ -341,3 +344,25 @@ class AIJob(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Holiday(Base):
+    """休日。祝日(内閣府CSV由来の national)とユーザー独自の休日(custom)を持つ。
+
+    同じ日付に national と custom が両方あってもよい(どちらも休日として扱う)。
+    """
+
+    __tablename__ = "holidays"
+    __table_args__ = (
+        CheckConstraint(_in("kind", HOLIDAY_KINDS), name="kind"),
+        UniqueConstraint("date", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date_type] = mapped_column(Date, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=_now, onupdate=_now, nullable=False
+    )

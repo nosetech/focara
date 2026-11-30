@@ -106,6 +106,8 @@ export function OrganizeShell({
   const [showCompleted, setShowCompleted] = useState(false);
   const [showEndedHabits, setShowEndedHabits] = useState(false);
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
+  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
+  const [subOverride, setSubOverride] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -144,7 +146,7 @@ export function OrganizeShell({
   const hasFilter =
     JSON.stringify(activeFilters) !== JSON.stringify(DEFAULT_FILTERS);
   const list = isListScreen(screen);
-  const sub = screenSub(screen, counts, date, showEndedHabits);
+  const sub = subOverride ?? screenSub(screen, counts, date, showEndedHabits);
 
   const select = (
     key: keyof typeof filters,
@@ -170,7 +172,13 @@ export function OrganizeShell({
   );
 
   const countOf = (key: OrganizeScreenKey) => {
-    if (!counts || key === "projects" || key === "day" || key === "week")
+    if (
+      !counts ||
+      key === "projects" ||
+      key === "day" ||
+      key === "week" ||
+      key === "holidays"
+    )
       return "";
     return counts[key] || "";
   };
@@ -348,7 +356,7 @@ export function OrganizeShell({
                 <span className={styles.sub}>{sub}</span>
               </div>
             </div>
-            <div className={styles.toolbar}>
+            <div className={styles.toolbar} ref={setToolbarEl}>
               {hasDateNav(screen) && (
                 <div className={styles.dateNav}>
                   <button
@@ -480,6 +488,8 @@ export function OrganizeShell({
                 setShowEndedHabits,
                 endedHabitCount: counts?.endedHabits ?? 0,
                 panelEl,
+                toolbarEl,
+                setScreenSub: setSubOverride,
                 date,
                 setDate,
                 refreshCounts,
@@ -519,22 +529,24 @@ export function OrganizeShell({
 
       <Toast toast={toast} />
 
-      <button
-        className={styles.fab}
-        onClick={onQuickAdd}
-        aria-label="inboxに追加"
-      >
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
+      {screen !== "holidays" && (
+        <button
+          className={styles.fab}
+          onClick={onQuickAdd}
+          aria-label="inboxに追加"
         >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

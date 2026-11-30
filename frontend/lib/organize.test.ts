@@ -9,7 +9,8 @@ import {
 } from "./organize.ts";
 
 test("整理画面のキーを判定できる", () => {
-  assert.equal(ORGANIZE_SCREENS.length, 8);
+  assert.equal(ORGANIZE_SCREENS.length, 9);
+  assert.ok(isOrganizeScreen("holidays"));
   assert.ok(isOrganizeScreen("inbox"));
   assert.ok(!isOrganizeScreen("unknown"));
 });
