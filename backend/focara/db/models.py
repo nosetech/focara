@@ -25,7 +25,7 @@ TASK_LOG_ACTIONS = ("completed", "postponed")
 RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
 PROPERTY_TYPES = ("string", "number", "date", "duration")
-AI_JOB_STATUSES = ("pending", "running", "succeeded", "failed")
+AI_JOB_STATUSES = ("pending", "running", "succeeded", "failed", "cancelled")
 
 
 class UTCDateTime(TypeDecorator):
@@ -321,7 +321,11 @@ class TaskLog(Base):
 
 
 class AIJob(Base):
-    """AI 実行のジョブ。状態は pending → running → succeeded | failed と遷移する。"""
+    """AI 実行のジョブ。
+
+    状態は pending → running → succeeded | failed と遷移する。
+    pending のうちにキャンセルすると cancelled になる。
+    """
 
     __tablename__ = "ai_jobs"
     __table_args__ = (CheckConstraint(_in("status", AI_JOB_STATUSES), name="status"),)

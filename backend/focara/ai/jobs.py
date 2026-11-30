@@ -1,5 +1,7 @@
 """AI ジョブの登録と実行管理(docs/architecture.md 4-2)。
 
+状態は pending → running → succeeded | failed。実行前(pending)にキャンセルすると cancelled。
+
 `claude -p` は時間がかかるため API リクエスト内で完結させず、ai_jobs に記録して
 常駐ループ(JobRunner.run_forever)が非同期に実行する。
 
@@ -35,7 +37,6 @@ logger = logging.getLogger(__name__)
 JobHandler = Callable[[AIProvider, dict[str, Any]], dict[str, Any] | None]
 
 INTERRUPTED_ERROR = "中断されました(実行中にバックエンドが停止しました)"
-CANCELLED_ERROR = "キャンセルされました"
 SAVE_FAILED_ERROR = "結果を保存できませんでした"
 POLL_INTERVAL_SECONDS = 1.0
 # 結果の保存(DB ロック等)の再試行回数と間隔
@@ -88,14 +89,14 @@ def enqueue(session: Session, kind: str, params: dict[str, Any] | None = None) -
 
 
 def cancel(session: Session, job_id: int) -> bool:
-    """pending のジョブを failed(キャンセル)にする。pending でなければ False。commit は呼び出し側。
+    """pending のジョブを cancelled にする。pending でなければ False。commit は呼び出し側。
 
     取り出し(claim_next)と競合しないよう、status が pending のときだけ更新する。
     """
     res = session.execute(
         update(AIJob)
         .where(AIJob.id == job_id, AIJob.status == "pending")
-        .values(status="failed", error=CANCELLED_ERROR, finished_at=_now())
+        .values(status="cancelled", finished_at=_now())
     )
     session.expire_all()
     return res.rowcount == 1

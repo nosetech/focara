@@ -16,7 +16,7 @@ from focara.db.models import AIJob
 
 router = APIRouter(prefix="/api/ai/jobs", tags=["ai"])
 
-JobStatus = Literal["pending", "running", "succeeded", "failed"]
+JobStatus = Literal["pending", "running", "succeeded", "failed", "cancelled"]
 
 
 class AIJobOut(BaseModel):
@@ -64,7 +64,7 @@ def get_job(job_id: int, session: SessionDep) -> AIJob:
 
 @router.post("/{job_id}/cancel", response_model=AIJobOut)
 def cancel_job(job_id: int, session: SessionDep) -> AIJob:
-    """pending のジョブだけキャンセルできる(failed + error にする)。それ以外は 409。"""
+    """pending のジョブだけキャンセルできる(cancelled にする)。それ以外は 409。"""
     _get_or_404(session, job_id)
     if not jobs.cancel(session, job_id):
         session.rollback()

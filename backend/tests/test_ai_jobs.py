@@ -195,7 +195,7 @@ def test_claim_skips_job_cancelled_just_before(engine, provider, monkeypatch):
 
     monkeypatch.setattr(jobs, "update", cancel_first_then_update)
     assert runner.claim_next() == second
-    assert _job(engine, first).error == jobs.CANCELLED_ERROR
+    assert _job(engine, first).status == "cancelled"
 
 
 def test_save_retries_then_falls_back_to_failed(engine, provider, monkeypatch):
@@ -243,7 +243,8 @@ def test_cancel_only_pending(engine, provider):
         assert jobs.cancel(s, job_id)
         s.commit()
     job = _job(engine, job_id)
-    assert (job.status, job.error) == ("failed", jobs.CANCELLED_ERROR)
+    assert (job.status, job.error) == ("cancelled", None)
+    assert job.finished_at is not None
     assert _runner(engine, provider).claim_next() is None  # キャンセル済みは実行しない
     with Session(engine) as s:
         assert not jobs.cancel(s, job_id)
@@ -351,7 +352,9 @@ def test_api_cancel(client, engine, provider):
 
     res = client.post(f"/api/ai/jobs/{pending}/cancel")
     assert res.status_code == 200
-    assert (res.json()["status"], res.json()["error"]) == ("failed", jobs.CANCELLED_ERROR)
+    assert (res.json()["status"], res.json()["error"]) == ("cancelled", None)
+    assert [j["id"] for j in client.get("/api/ai/jobs?status=cancelled").json()] == [pending]
+    assert client.get("/api/ai/jobs?status=failed").json() == []
     assert client.post(f"/api/ai/jobs/{pending}/cancel").status_code == 409
     assert client.post(f"/api/ai/jobs/{done}/cancel").status_code == 409
     assert client.post("/api/ai/jobs/9999/cancel").status_code == 404
@@ -359,3 +362,14 @@ def test_api_cancel(client, engine, provider):
 
 def test_no_public_enqueue_api(client):
     assert client.post("/api/ai/jobs", json={"kind": "echo"}).status_code == 405
+
+
+def test_status_check_constraint(engine):
+    from sqlalchemy.exc import IntegrityError
+
+    with Session(engine) as s:
+        s.add(AIJob(kind="echo", status="cancelled"))
+        s.commit()
+        s.add(AIJob(kind="echo", status="unknown"))
+        with pytest.raises(IntegrityError):
+            s.commit()

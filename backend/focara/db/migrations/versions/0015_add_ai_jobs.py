@@ -28,7 +28,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(), nullable=True),
         sa.Column("finished_at", sa.DateTime(), nullable=True),
         sa.CheckConstraint(
-            "status IN ('pending', 'running', 'succeeded', 'failed')",
+            "status IN ('pending', 'running', 'succeeded', 'failed', 'cancelled')",
             name=op.f("ck_ai_jobs_status"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ai_jobs")),
