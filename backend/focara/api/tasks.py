@@ -22,6 +22,8 @@ router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 Status = Literal["inbox", "next", "someday", "waiting", "done", "cancelled"]
 TimeSlot = Literal["morning", "afternoon", "evening"]
+# 曜日種別。None は未分類
+DayType = Literal["weekday", "holiday"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 # 日付として保存する列(DB上は YYYY-MM-DD の文字列)
@@ -42,6 +44,7 @@ class TaskFields(BaseModel):
     wait_condition: str | None = None
     wait_until: AwareDatetime | None = None
     memo: str | None = None
+    day_type: DayType | None = None
 
 
 class TaskCreate(TaskFields):

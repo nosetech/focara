@@ -5,15 +5,22 @@ import { apiFetch } from "@/lib/api";
 import { arrangeFixed } from "@/lib/order";
 import {
   COLUMNS,
+  DAY_FILTERS,
+  DAY_TYPE_LABEL,
+  autoFilterNote,
   insertAt,
   isAssignable,
   isCandidate,
+  isHoliday,
+  matchesDayFilter,
   slotTasks,
   totalEstimate,
   unslotted,
   type AssignTask,
   type Column,
+  type DayFilter,
 } from "@/lib/assign";
+import type { Holiday } from "@/lib/holidays";
 import { formatEstimate } from "@/lib/inbox";
 import { formatClock, toDateParam, type TimeSlot } from "@/lib/run";
 import { useOrganize } from "./OrganizeContext";
@@ -45,19 +52,34 @@ function AssignScreenBody({ date }: { date: Date }) {
     null,
   );
   const [selId, setSelId] = useState<number | null>(null);
+  // 選択日の休日(祝日・独自休日)。取得できないときは空のまま(土日だけで判定する)
+  const [dayHolidays, setDayHolidays] = useState<Holiday[]>([]);
+  // 未割り当て列の種別フィルタ。日付を変えたら既定(auto)に戻すため、選んだ日と組で持つ
+  const [picked, setPicked] = useState<DayFilter>("auto");
+  const [pickedDay, setPickedDay] = useState(day);
+  const filter = pickedDay === day ? picked : "auto";
+  const setFilter = (f: DayFilter) => {
+    setPicked(f);
+    setPickedDay(day);
+  };
   const busy = useRef(false);
 
   const fetchAll = useCallback(
     async (initial: boolean) => {
       if (initial) setLoad("loading");
       try {
-        const [next, onDay] = await Promise.all([
+        const [next, onDay, hols] = await Promise.all([
           apiFetch<AssignTask[]>("/tasks", { query: { status: "next" } }),
           apiFetch<AssignTask[]>("/schedule", {
             query: { date: day, include_done: true },
           }),
+          // 休日の取得に失敗しても画面は出す(土日だけで判定する)
+          apiFetch<Holiday[]>("/holidays", {
+            query: { start: day, end: day },
+          }).catch(() => [] as Holiday[]),
         ]);
         setCandidates(next.filter(isCandidate));
+        setDayHolidays(hols);
         // キャンセルした習慣の子は出さない
         setScheduled(onDay.filter((t) => t.status !== "cancelled"));
         setLoad("ready");
@@ -146,11 +168,15 @@ function AssignScreenBody({ date }: { date: Date }) {
   const all = [...candidates, ...scheduled];
   const dragged = all.find((t) => t.id === dragId);
   const noSlot = unslotted(scheduled);
+  const holiday = isHoliday(day, new Set(dayHolidays.map((h) => h.date)));
+  // 種別で絞り込むのは候補だけ(この日・時間帯未設定はその日に予定したものなので常に出す)
+  const shown = candidates.filter((t) => matchesDayFilter(t, filter, holiday));
+  const hiddenCount = candidates.length - shown.length;
   const columns = COLUMNS.map((c) => ({
     ...c,
     tasks:
       c.key === "none"
-        ? [...noSlot, ...candidates]
+        ? [...noSlot, ...shown]
         : slotTasks(scheduled, c.key as TimeSlot),
   }));
 
@@ -199,6 +225,11 @@ function AssignScreenBody({ date }: { date: Date }) {
         {t.habit_id != null && <HabitBadge />}
       </div>
       <div className={styles.meta}>
+        {key === "none" && isCandidate(t) && t.day_type && (
+          <span className={styles.tag} title="曜日種別">
+            {DAY_TYPE_LABEL[t.day_type]}
+          </span>
+        )}
         <span>{projectName(t.project_id) || "プロジェクトなし"}</span>
         <span className={styles.mono}>
           {t.fixed_at && `${formatClock(t.fixed_at)} · `}
@@ -263,6 +294,36 @@ function AssignScreenBody({ date }: { date: Date }) {
                 </span>
               </span>
             </div>
+            {c.key === "none" && (
+              <div className={styles.filter}>
+                <div
+                  className={styles.filterSeg}
+                  role="group"
+                  aria-label="候補の曜日種別"
+                >
+                  {DAY_FILTERS.map((f) => (
+                    <button
+                      key={f.key}
+                      aria-pressed={filter === f.key}
+                      data-on={filter === f.key ? "" : undefined}
+                      onClick={() => setFilter(f.key)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {filter === "auto" && (
+                  <div className={styles.filterNote}>
+                    <span className={styles.tag}>
+                      {holiday ? "休日" : "平日"}
+                    </span>
+                    <span className={styles.filterText}>
+                      {autoFilterNote(day, holiday, dayHolidays[0]?.name)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
             {c.key === "none" && noSlot.length > 0 && (
               <>
                 <div className={styles.unslotGroup}>
@@ -277,15 +338,33 @@ function AssignScreenBody({ date }: { date: Date }) {
                 <div className={styles.groupHead} data-candidate="">
                   <span>候補</span>
                   <span className={styles.count}>
-                    <span className={styles.mono}>{candidates.length}</span>件
+                    <span className={styles.mono}>{shown.length}</span>件
                   </span>
                 </div>
               </>
             )}
-            {(c.key === "none" ? candidates : c.tasks).map((t, i) =>
+            {(c.key === "none" ? shown : c.tasks).map((t, i) =>
               renderCard(t, i, c.key),
             )}
-            {c.tasks.length === 0 && (
+            {c.key === "none" &&
+              candidates.length > 0 &&
+              shown.length === 0 && (
+                <div className={styles.filteredEmpty}>
+                  この種別の候補はありません
+                </div>
+              )}
+            {c.key === "none" && hiddenCount > 0 && (
+              <button
+                className={styles.showAll}
+                title="曜日種別の絞り込みを「すべて」にする"
+                onClick={() => setFilter("all")}
+              >
+                他の種別 <span className={styles.mono}>{hiddenCount}</span>件
+              </button>
+            )}
+            {(c.key === "none"
+              ? noSlot.length === 0 && candidates.length === 0
+              : c.tasks.length === 0) && (
               <div className={styles.empty}>
                 {c.key === "none"
                   ? "未割り当てのタスクはありません"

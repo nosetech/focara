@@ -14,6 +14,7 @@ import { habitRuleText, slotName, type Habit } from "@/lib/habits";
 import { fixedBody, splitFixed, withDate, type FixedDraft } from "@/lib/fixed";
 import { PRIORITIES } from "@/lib/inbox";
 import { SLOTS, postponeBody, type TimeSlot } from "@/lib/run";
+import { DAY_TYPE_OPTIONS, type DayType } from "@/lib/assign";
 import {
   PROPERTY_TYPES,
   SAVE_LABEL,
@@ -52,6 +53,7 @@ interface TaskData {
   wait_condition: string | null;
   habit_id: number | null;
   occurrence_date: string | null;
+  day_type: DayType | null;
 }
 
 interface ProjectOption {
@@ -116,6 +118,7 @@ export function TaskDetail({
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [newProject, setNewProject] = useState<string | null>(null);
   const [slot, setSlot] = useState<TimeSlot | null>(null);
+  const [dayType, setDayType] = useState<DayType | null>(null);
   const [priority, setPriority] = useState<number | null>(null);
   const [estimate, setEstimate] = useState("");
   const estimateSaved = useRef("");
@@ -193,6 +196,7 @@ export function TaskDetail({
       setProjectId(task.project_id);
       setProjects(projs);
       setSlot(task.time_slot);
+      setDayType(task.day_type);
       setPriority(task.priority);
       estimateSaved.current =
         task.estimate_minutes == null ? "" : String(task.estimate_minutes);
@@ -443,6 +447,12 @@ export function TaskDetail({
     const next = slot === key ? null : key;
     setSlot(next);
     void patchTask("slot", { time_slot: next });
+  };
+
+  const pickDayType = (next: DayType | null) => {
+    if (next === dayType) return;
+    setDayType(next);
+    void patchTask("dayType", { day_type: next });
   };
 
   const pickPriority = (value: number) => {
@@ -1046,6 +1056,33 @@ export function TaskDetail({
                     予定時刻に連動しています。変更するには予定時刻を外してください。
                   </div>
                 )}
+
+                <div className={styles.dayTypeBlock}>
+                  <div className={styles.dayTypeRow}>
+                    <span className={styles.itemLabel} id="td-daytype">
+                      曜日種別
+                    </span>
+                    <div
+                      className={`${styles.seg} ${styles.grow}`}
+                      role="group"
+                      aria-labelledby="td-daytype"
+                    >
+                      {DAY_TYPE_OPTIONS.map((o) => (
+                        <button
+                          key={o.label}
+                          aria-pressed={dayType === o.value}
+                          data-on={dayType === o.value ? "" : undefined}
+                          onClick={() => pickDayType(o.value)}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <span className={styles.dayTypeNote}>
+                    3枠割り当ての候補を、選んだ日の平日・休日で絞り込みます
+                  </span>
+                </div>
 
                 {isChild && (
                   <div className={styles.occRow}>

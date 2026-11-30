@@ -2,6 +2,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import inspect, text
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from focara.db import create_db_engine, upgrade_db
 from focara.db.base import Base
+from focara.db.migrate import make_alembic_config
 from focara.db.models import Habit, Project, Task, TaskLog, TaskProperty
 
 
@@ -248,3 +250,30 @@ def test_migration_0010_syncs_slot_with_fixed_at(tmp_path):
     with engine.connect() as c:
         rows = dict(c.execute(text("SELECT title, time_slot FROM tasks")).fetchall())
     assert rows == {"a": "afternoon", "b": "evening"}
+
+
+def test_migration_0017_adds_day_type_as_unclassified(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0016")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+    upgrade_db(engine)
+    with Session(engine) as s:
+        assert s.query(Task).one().day_type is None
+        assert s.query(TaskProperty).one().key == "k"
+        s.add(Task(title="x", status="next", day_type="weekend"))
+        with pytest.raises(IntegrityError):
+            s.commit()
+    # 元に戻せる(列が消え、既存の行は残る)
+    command.downgrade(make_alembic_config(engine), "0016")
+    with engine.connect() as c:
+        cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
+        assert "day_type" not in cols
+        assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
+    engine.dispose()

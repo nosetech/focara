@@ -96,6 +96,7 @@
   font-size: 12px;
   color: var(--ink3);
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .slotBtns {
@@ -161,4 +162,93 @@
 
 .groupHead[data-candidate] {
   padding: 8px 4px 0;
+}
+
+/* 未割り当て列の曜日種別フィルタ(Focara 整理画面.dc.html の3枠割り当てに合わせる) */
+.filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 4px;
+}
+
+.filterSeg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 2px;
+  background: var(--sunk);
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.filterSeg button {
+  height: 28px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filterSeg button[data-on] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.filterNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink2);
+}
+
+.filterText {
+  min-width: 0;
+}
+
+/* 曜日種別の小さなタグ(候補カード・自動の補足) */
+.tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+.filteredEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  font-size: 13px;
+  color: var(--ink3);
+  text-align: center;
+  line-height: 1.7;
+}
+
+.showAll {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
