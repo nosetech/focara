@@ -506,14 +506,16 @@
     align-self: center;
   }
 
-  /* 1行に「完了印・名前・タグ・進捗バー・done/total」を並べる */
+  /* 2行構成: 1行目にプロジェクト名、2行目に「タグ・進捗バー・done/total」 */
   .project {
     flex: none;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 120px 48px;
+    grid-template-rows: auto minmax(20px, auto);
     align-items: center;
-    gap: 12px;
-    min-height: 44px;
-    padding: 8px 12px;
+    column-gap: 12px;
+    row-gap: 6px;
+    padding: 9px 12px 10px;
     box-sizing: border-box;
   }
 
@@ -526,25 +528,26 @@
   }
 
   .projectName {
-    flex: 1 1 auto;
-    min-width: 80px;
-    order: 1;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    line-height: 1.5;
   }
 
   .projectTags {
-    order: 2;
-    flex: 0 1 auto;
+    grid-column: 1;
+    grid-row: 2;
     overflow: hidden;
   }
 
   .project .bar {
-    order: 3;
-    flex: none;
+    grid-column: 2;
+    grid-row: 2;
     width: 120px;
   }
 
   .ratio {
-    order: 4;
+    grid-column: 3;
+    grid-row: 2;
     width: 48px;
     text-align: right;
     font-variant-numeric: tabular-nums;
