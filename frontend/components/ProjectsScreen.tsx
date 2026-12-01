@@ -125,6 +125,8 @@ export function ProjectsScreen() {
   // デスクトップの詳細の高さ(px)。null は既定(領域の55%)。保存値はハイドレーション後に読む
   const [detailH, setDetailH] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
+  // ドラッグ中の後始末(選択が外れてハンドルが消えたとき・画面を離れたときにも呼ぶ)
+  const endResize = useRef<(() => void) | null>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDetailH(loadDetailHeight());
@@ -226,31 +228,34 @@ export function ProjectsScreen() {
     return next;
   };
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    endResize.current?.();
     const startY = e.clientY;
     const startH = detailRef.current?.offsetHeight ?? 0;
-    const handle = e.currentTarget;
-    if (e.button !== 0) return;
-    handle.setPointerCapture(e.pointerId);
     document.body.style.cursor = "row-resize";
     document.body.style.userSelect = "none";
     setResizing(true);
-    let last = startH;
+    // クリックしただけ(動かしていない)なら保存しない。既定(55%)のままにする
+    let moved: number | null = null;
     const move = (ev: PointerEvent) => {
-      last = resizeTo(startH - (ev.clientY - startY));
+      moved = resizeTo(startH - (ev.clientY - startY));
     };
+    // ドラッグ中にハンドルが消えても(再取得で選択が外れたなど)後始末できるよう window で受ける
     const end = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", end);
-      handle.removeEventListener("pointercancel", end);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      endResize.current = null;
       setResizing(false);
-      saveDetailHeight(last);
+      if (moved != null) saveDetailHeight(moved);
     };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end);
-    handle.addEventListener("pointercancel", end);
-    e.preventDefault();
+    endResize.current = end;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
   };
   // ↑↓で16px(Shift で64px)、Home で最大、End で最小(デザインどおり)
   const resizeByKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -270,6 +275,12 @@ export function ProjectsScreen() {
     e.preventDefault();
     saveDetailHeight(resizeTo(next));
   };
+
+  // ハンドルが消える(選択が外れる)・画面を離れるときは、ドラッグを終わらせて body の見た目を戻す
+  useEffect(() => {
+    if (selectedId == null) endResize.current?.();
+  }, [selectedId]);
+  useEffect(() => () => endResize.current?.(), []);
 
   const selectProject = (id: number | null) => {
     if (!desktop && id != null && selectedId == null)
