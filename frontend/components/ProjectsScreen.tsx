@@ -157,6 +157,8 @@ export function ProjectsScreen() {
   // モバイルは一覧を隠して詳細に切り替わるので、詳細の先頭へ戻す。
   useLayoutEffect(() => {
     if (!scrollToDetail.current) return;
+    // 作成直後は再取得が終わるまで一覧に新しいプロジェクトがない。現れるまで印を残す
+    if (selId != null && selectedId == null) return;
     scrollToDetail.current = false;
     const header = headerRef.current;
     if (selectedId != null && header) {
@@ -177,7 +179,7 @@ export function ProjectsScreen() {
     if (area && listScrollTop.current != null)
       area.scrollTop = listScrollTop.current;
     listScrollTop.current = null;
-  }, [selectedId, desktop]);
+  }, [selId, selectedId, desktop]);
 
   const selectProject = (id: number | null) => {
     if (!desktop && id != null && selectedId == null)
@@ -697,6 +699,12 @@ export function ProjectsScreen() {
           title={`${PREFIX}はまだありません`}
           text="関連するタスクをまとめると、進み具合が見えるようになります。"
         />
+      ) : listed.length === 0 ? (
+        // すべて完了済みで、完了したプロジェクトを表示しない設定のとき
+        <OrganizeEmpty
+          title={`未完了の${PREFIX}はありません`}
+          text={`完了した${PREFIX}は「完了した${PREFIX}も表示」で一覧に含められます。`}
+        />
       ) : tagNone ? (
         noMatchEmpty
       ) : (
@@ -704,7 +712,6 @@ export function ProjectsScreen() {
           ref={gridRef}
           className={styles.grid}
           data-selected={selected ? "" : undefined}
-          data-empty={listedByTag.length === 0 ? "" : undefined}
         >
           <div className={styles.projects} aria-label={`${PREFIX}一覧`}>
             {listedByTag.map((p) => {

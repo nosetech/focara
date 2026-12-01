@@ -421,10 +421,6 @@
     scrollbar-width: thin;
   }
 
-  .grid[data-empty] .projects {
-    display: none;
-  }
-
   /* 1行に「完了印・名前・タグ・進捗バー・done/total」を並べる */
   .project {
     flex: none;
