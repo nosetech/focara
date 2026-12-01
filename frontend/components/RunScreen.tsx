@@ -46,6 +46,7 @@ import { RunProperties, type RunPropertiesHandle } from "./RunProperties";
 import { useShell } from "./ShellContext";
 import Link from "next/link";
 import { ThemeIconButton } from "./ThemeIconButton";
+import { MarkdownView } from "./MarkdownView";
 import styles from "./RunScreen.module.css";
 
 type Load =
@@ -733,7 +734,7 @@ function Ready({
               </span>
             ))}
           </div>
-          {cur.memo && <p className={styles.memo}>{cur.memo}</p>}
+          {cur.memo && <RunMemo key={cur.id} memo={cur.memo} />}
         </SwipeCard>
 
         {/* 値の入力欄はスワイプ・タップ判定の外(カードの下)に置く。現在タスクのみ */}
@@ -1163,6 +1164,67 @@ function ReschedSheet({
 }
 
 /** 左スワイプで後回し、右スワイプ(習慣の子のみ)でキャンセル。タッチ・マウス・ペンはPointer Eventsで共通に扱う。 */
+/**
+ * 現在タスクのメモ(Markdown表示)。モバイルは約4行(92px)で折りたたみ、あふれるときだけ
+ * 「続きを表示」で開閉する(デスクトップは常に全文)。スワイプ・タップ判定の対象外にして、
+ * リンク操作とコード・表の横スクロールを妨げない。
+ */
+function RunMemo({ memo }: { memo: string }) {
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (open) return;
+      setOver(el.scrollHeight > el.clientHeight + 2);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [memo, open]);
+
+  return (
+    <div className={styles.memo} onPointerDown={(e) => e.stopPropagation()}>
+      <div
+        ref={bodyRef}
+        className={styles.memoBody}
+        data-open={open ? "" : undefined}
+      >
+        <MarkdownView source={memo} />
+      </div>
+      {over && !open && <div className={styles.memoFade} aria-hidden="true" />}
+      {(over || open) && (
+        <button
+          type="button"
+          className={styles.memoToggle}
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "閉じる" : "続きを表示"}
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            style={{ transform: open ? "rotate(180deg)" : undefined }}
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
 function SwipeCard({
   children,
   disabled,

@@ -32,6 +32,7 @@ import {
 } from "@/lib/taskDetail";
 import { formatDuration } from "@/lib/duration";
 import { DateInput } from "./DateInput";
+import { MarkdownView } from "./MarkdownView";
 import { DetailResizeHandle } from "./DetailResizeHandle";
 import { useDetailWidth } from "./useDetailWidth";
 import styles from "./TaskDetail.module.css";
@@ -129,6 +130,8 @@ export function TaskDetail({
   const [occurrence, setOccurrence] = useState<string | null>(null);
   const [isChild, setIsChild] = useState(false);
   const [memo, setMemo] = useState("");
+  /** メモの表示タブ。読み込み時にメモがあればプレビュー、空なら編集で開く(デザイン準拠) */
+  const [memoTab, setMemoTab] = useState<"edit" | "prev">("edit");
   const [rows, setRows] = useState<PropertyDraft[]>([]);
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -203,6 +206,7 @@ export function TaskDetail({
       setEstimate(estimateSaved.current);
       setCond(task.wait_condition ?? "");
       setMemo(task.memo ?? "");
+      setMemoTab(task.memo ? "prev" : "edit");
       setFixed(f);
       rowIds.current = new Map(props.map((p) => [`p${p.id}`, p.id]));
       const drafts = props.map(toDraft);
@@ -1222,17 +1226,76 @@ export function TaskDetail({
               </div>
 
               <div className={styles.labelRow}>
-                <span className={styles.label}>メモ</span>
-                <span className={styles.hint}>Markdown</span>
+                <span className={styles.label} id="td-memo-h">
+                  メモ
+                </span>
+                <div className={styles.memoHead}>
+                  <span className={styles.hint}>Markdown</span>
+                  <div
+                    className={styles.memoTabs}
+                    role="tablist"
+                    aria-labelledby="td-memo-h"
+                  >
+                    {(
+                      [
+                        ["edit", "編集"],
+                        ["prev", "プレビュー"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        id={`td-tab-${id}`}
+                        aria-selected={memoTab === id}
+                        aria-controls={`td-memo-${id}`}
+                        tabIndex={memoTab === id ? 0 : -1}
+                        className={styles.memoTab}
+                        data-on={memoTab === id ? "" : undefined}
+                        onClick={() => setMemoTab(id)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight")
+                            return;
+                          e.preventDefault();
+                          const next = id === "edit" ? "prev" : "edit";
+                          setMemoTab(next);
+                          document.getElementById(`td-tab-${next}`)?.focus();
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <textarea
-                className={styles.memo}
-                value={memo}
-                rows={5}
-                placeholder="経緯、手順、リンクなど"
-                onChange={(e) => onMemo(e.target.value)}
-                onBlur={flushMemo}
-              />
+              {memoTab === "edit" ? (
+                <textarea
+                  id="td-memo-edit"
+                  role="tabpanel"
+                  aria-labelledby="td-tab-edit"
+                  className={styles.memo}
+                  value={memo}
+                  rows={5}
+                  placeholder="経緯、手順、リンクなど"
+                  onChange={(e) => onMemo(e.target.value)}
+                  onBlur={flushMemo}
+                />
+              ) : (
+                <div
+                  id="td-memo-prev"
+                  role="tabpanel"
+                  aria-labelledby="td-tab-prev"
+                  className={styles.memoPreview}
+                  title="ダブルクリックで編集"
+                  onDoubleClick={() => setMemoTab("edit")}
+                >
+                  {memo.trim() === "" ? (
+                    <span className={styles.memoEmpty}>メモなし</span>
+                  ) : (
+                    <MarkdownView source={memo} />
+                  )}
+                </div>
+              )}
 
               <div className={styles.label} style={{ marginTop: 20 }}>
                 カスタムプロパティ

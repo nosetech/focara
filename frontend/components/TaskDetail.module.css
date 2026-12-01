@@ -216,6 +216,55 @@
   font-family: var(--font-mono), monospace;
 }
 
+.memoHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memoTabs {
+  display: flex;
+  gap: 2px;
+  background: var(--sunk);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.memoTab {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+}
+
+.memoTab[data-on] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.memoPreview {
+  margin-top: 8px;
+  min-height: 146px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.memoEmpty {
+  color: var(--ink3);
+}
+
 .memo {
   margin-top: 8px;
   width: 100%;
