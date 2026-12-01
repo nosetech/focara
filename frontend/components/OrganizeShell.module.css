@@ -292,6 +292,18 @@
   border-radius: 10px;
 }
 
+.titleAction {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titleAction:empty {
+  display: none;
+}
+
 .titles {
   display: flex;
   align-items: baseline;

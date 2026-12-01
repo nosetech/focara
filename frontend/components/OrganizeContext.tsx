@@ -27,6 +27,8 @@ export interface OrganizeContextValue {
   panelEl: HTMLElement | null;
   /** 見出し下のツールバーの描画先。画面固有の操作(休日の年切替など)を置く */
   toolbarEl: HTMLElement | null;
+  /** 見出し行の右端の描画先。画面の主な追加操作(プロジェクトを追加など)を置く */
+  actionEl: HTMLElement | null;
   /** 見出しの補足を画面側から差し替える(null で既定に戻す) */
   setScreenSub: (sub: string | null) => void;
   /** 日付ナビで選んでいる日。ハイドレーション後に今日が入るまでは null(読み込み中として扱う) */
