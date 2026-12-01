@@ -23,6 +23,8 @@ from focara.db.base import Base
 
 TASK_STATUSES = ("inbox", "next", "someday", "waiting", "done", "cancelled")
 TIME_SLOTS = ("morning", "afternoon", "evening")
+# タスクの曜日種別(NULL は未分類)
+DAY_TYPES = ("weekday", "holiday")
 TASK_LOG_ACTIONS = ("completed", "postponed")
 RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
@@ -227,6 +229,7 @@ class Task(Base):
             "time_slot IS NULL OR " + _in("time_slot", TIME_SLOTS),
             name="time_slot",
         ),
+        CheckConstraint("day_type IS NULL OR " + _in("day_type", DAY_TYPES), name="day_type"),
         Index(
             "ix_tasks_scheduled_date_time_slot_run_order",
             "scheduled_date",
@@ -266,6 +269,8 @@ class Task(Base):
     habit_id: Mapped[int | None] = mapped_column(ForeignKey("habits.id", ondelete="SET NULL"))
     occurrence_date: Mapped[str | None] = mapped_column(String(10))
     memo: Mapped[str | None] = mapped_column(Text)
+    # 曜日種別: weekday(平日)/ holiday(休日)/ NULL(未分類)。3枠割り当ての候補の絞り込みに使う
+    day_type: Mapped[str | None] = mapped_column(String)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=_now, onupdate=_now, nullable=False

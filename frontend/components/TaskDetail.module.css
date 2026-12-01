@@ -308,6 +308,28 @@
   color: var(--ink3);
 }
 
+/* 曜日種別(Focara TaskDetail.dc.html の「曜日種別」行に合わせる) */
+.dayTypeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dayTypeRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dayTypeNote {
+  padding-left: 96px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink3);
+}
+
 .remove {
   width: 36px;
   height: 36px;

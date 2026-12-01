@@ -12,7 +12,35 @@ export interface AssignTask {
   run_order: number | null;
   fixed_at: string | null;
   habit_id: number | null;
+  /** 曜日種別。null は未分類 */
+  day_type: DayType | null;
 }
+
+/** タスクの曜日種別(平日 / 休日)。未分類は null。 */
+export type DayType = "weekday" | "holiday";
+
+export const DAY_TYPE_LABEL: Record<DayType, string> = {
+  weekday: "平日",
+  holiday: "休日",
+};
+
+/** タスク詳細の曜日種別の選択肢(未分類は null) */
+export const DAY_TYPE_OPTIONS: { value: DayType | null; label: string }[] = [
+  { value: "weekday", label: "平日" },
+  { value: "holiday", label: "休日" },
+  { value: null, label: "未分類" },
+];
+
+/** 未割り当て列の種別フィルタ。auto は選択日の平日/休日に合わせる。 */
+export type DayFilter = "auto" | "weekday" | "holiday" | "unclassified" | "all";
+
+export const DAY_FILTERS: { key: DayFilter; label: string }[] = [
+  { key: "auto", label: "自動" },
+  { key: "weekday", label: "平日" },
+  { key: "holiday", label: "休日" },
+  { key: "unclassified", label: "未分類" },
+  { key: "all", label: "すべて" },
+];
 
 /** 割り当て先。none は未割り当て(候補)。 */
 export type Column = TimeSlot | "none";
@@ -60,3 +88,51 @@ export function unslotted(scheduled: readonly AssignTask[]): AssignTask[] {
 
 /** 3枠割り当てで動かせるのは、予定時刻のないタスクだけ。 */
 export const isAssignable = (t: AssignTask) => !t.fixed_at;
+
+/**
+ * 指定日(YYYY-MM-DD)が休日か。土日と、登録済みの休日(祝日・独自休日)の日付を休日とする。
+ * holidayDates は休日の日付の集合(取得できなかったときは空でよい。その場合は土日だけで判定する)。
+ */
+export function isHoliday(
+  ymd: string,
+  holidayDates: ReadonlySet<string> = new Set(),
+): boolean {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const wd = new Date(y, m - 1, d).getDay();
+  return wd === 0 || wd === 6 || holidayDates.has(ymd);
+}
+
+/** タスクが種別フィルタに合うか。auto は休日なら休日+未分類、平日なら平日+未分類。 */
+export function matchesDayFilter(
+  t: Pick<AssignTask, "day_type">,
+  filter: DayFilter,
+  holiday: boolean,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "unclassified":
+      return t.day_type === null;
+    case "auto":
+      return (
+        t.day_type === null || t.day_type === (holiday ? "holiday" : "weekday")
+      );
+    default:
+      return t.day_type === filter;
+  }
+}
+
+/**
+ * 「自動」選択中の補足。例: "10/17(土) · 休日と未分類を表示"、祝日なら "11/23(月) 勤労感謝の日 · 休日と未分類を表示"。
+ * holidayName は登録済みの休日の名称(なければ省く)。
+ */
+export function autoFilterNote(
+  ymd: string,
+  holiday: boolean,
+  holidayName?: string,
+): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const wd = "日月火水木金土"[new Date(y, m - 1, d).getDay()];
+  const name = holidayName ? ` ${holidayName}` : "";
+  return `${m}/${d}(${wd})${name} · ${holiday ? "休日" : "平日"}と未分類を表示`;
+}
