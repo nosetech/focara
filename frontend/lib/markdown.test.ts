@@ -23,3 +23,7 @@ test("javascript: / data: / vbscript: は拒否する(大文字・空白混じ�
   assert.equal(safeUrl("data:text/html,<script>1</script>"), "");
   assert.equal(safeUrl("vbscript:x"), "");
 });
+
+test("プロトコル相対URLは拒否する", () => {
+  assert.equal(safeUrl("//evil.example.com"), "");
+});

@@ -1163,7 +1163,6 @@ function ReschedSheet({
   );
 }
 
-/** 左スワイプで後回し、右スワイプ(習慣の子のみ)でキャンセル。タッチ・マウス・ペンはPointer Eventsで共通に扱う。 */
 /**
  * 現在タスクのメモ(Markdown表示)。モバイルは約4行(92px)で折りたたみ、あふれるときだけ
  * 「続きを表示」で開閉する(デスクトップは常に全文)。スワイプ・タップ判定の対象外にして、
@@ -1225,6 +1224,7 @@ function RunMemo({ memo }: { memo: string }) {
   );
 }
 
+/** 左スワイプで後回し、右スワイプ(習慣の子のみ)でキャンセル。タッチ・マウス・ペンはPointer Eventsで共通に扱う。 */
 function SwipeCard({
   children,
   disabled,

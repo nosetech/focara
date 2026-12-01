@@ -1269,17 +1269,20 @@ export function TaskDetail({
                 </div>
               </div>
               {memoTab === "edit" ? (
-                <textarea
+                <div
                   id="td-memo-edit"
                   role="tabpanel"
                   aria-labelledby="td-tab-edit"
-                  className={styles.memo}
-                  value={memo}
-                  rows={5}
-                  placeholder="経緯、手順、リンクなど"
-                  onChange={(e) => onMemo(e.target.value)}
-                  onBlur={flushMemo}
-                />
+                >
+                  <textarea
+                    className={styles.memo}
+                    value={memo}
+                    rows={5}
+                    placeholder="経緯、手順、リンクなど"
+                    onChange={(e) => onMemo(e.target.value)}
+                    onBlur={flushMemo}
+                  />
+                </div>
               ) : (
                 <div
                   id="td-memo-prev"
