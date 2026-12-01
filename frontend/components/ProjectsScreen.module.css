@@ -1,9 +1,8 @@
 /* 値は Focara 整理画面.dc.html のデザイン(プロジェクト列・ヘッダー・タスク行)に合わせる */
+/* 上にプロジェクト一覧、その下に選んだプロジェクトの詳細(縦並び) */
 .grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
 }
 
 .projects {
@@ -42,6 +41,39 @@
   font-weight: 700;
 }
 
+.ratio {
+  flex: none;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.projectTags {
+  display: flex;
+  min-width: 0;
+}
+
+.addButton {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.addButton:hover {
+  border-color: var(--ink3);
+}
+
 .mono {
   font-family: var(--font-mono), monospace;
   font-size: 12px;
@@ -74,9 +106,17 @@
 }
 
 .hint {
-  padding: 24px 12px;
-  font-size: 13px;
-  color: var(--ink3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 12px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.hint svg {
+  flex: none;
 }
 
 .header {
@@ -358,10 +398,6 @@
 }
 
 @media (min-width: 900px) {
-  .grid {
-    grid-template-columns: 260px minmax(0, 1fr);
-  }
-
   .grid[data-selected] .projects,
   .grid:not([data-selected]) .detail {
     display: flex;
@@ -369,6 +405,68 @@
 
   .back {
     display: none;
+  }
+
+  .grid {
+    gap: 16px;
+  }
+
+  /* 一覧は高さに上限を設け、中だけでスクロールする。詳細は一覧のすぐ下に出る */
+  .projects {
+    gap: 2px;
+    max-height: 40vh;
+    overflow-y: auto;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: thin;
+  }
+
+  .grid[data-empty] .projects {
+    display: none;
+  }
+
+  /* 1行に「完了印・名前・タグ・進捗バー・done/total」を並べる */
+  .project {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+    box-sizing: border-box;
+  }
+
+  .project:hover {
+    background: var(--sunk);
+  }
+
+  .projectTop {
+    display: contents;
+  }
+
+  .projectName {
+    flex: 1 1 auto;
+    min-width: 80px;
+    order: 1;
+  }
+
+  .projectTags {
+    order: 2;
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .project .bar {
+    order: 3;
+    flex: none;
+    width: 120px;
+  }
+
+  .ratio {
+    order: 4;
+    width: 48px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -497,17 +595,6 @@
   cursor: pointer;
 }
 
-.noMatch {
-  padding: 12px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ink2);
-}
-
-.noMatchFull {
-  display: none;
-}
-
 /* 作成・編集フォーム(Focara 整理画面.dc.html のプロジェクトフォームに合わせる)。モバイルは下からのシート */
 .formBackdrop {
   position: fixed;
@@ -616,14 +703,5 @@
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-
-  /* モバイルでは詳細が出ないので、一覧側に説明とボタンまで出す */
-  .noMatch {
-    display: none;
-  }
-
-  .noMatchFull {
-    display: block;
   }
 }

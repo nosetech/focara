@@ -107,6 +107,7 @@ export function OrganizeShell({
   const [showEndedHabits, setShowEndedHabits] = useState(false);
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
   const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
+  const [actionEl, setActionEl] = useState<HTMLElement | null>(null);
   const [subOverride, setSubOverride] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -355,6 +356,7 @@ export function OrganizeShell({
                 <h1 className={styles.title}>{current?.label ?? "整理"}</h1>
                 <span className={styles.sub}>{sub}</span>
               </div>
+              <div className={styles.titleAction} ref={setActionEl} />
             </div>
             <div className={styles.toolbar} ref={setToolbarEl}>
               {hasDateNav(screen) && (
@@ -489,6 +491,7 @@ export function OrganizeShell({
                 endedHabitCount: counts?.endedHabits ?? 0,
                 panelEl,
                 toolbarEl,
+                actionEl,
                 setScreenSub: setSubOverride,
                 date,
                 setDate,
