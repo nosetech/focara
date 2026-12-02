@@ -134,6 +134,8 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
   - 起動時に `running` のまま残っているジョブ(前回の異常終了)は `failed`(中断)にする。バックエンドの停止時も、実行中のジョブを `failed`(中断)にしてから `AIProvider.terminate()` で `claude` の子プロセスを止める(別プロセスグループのため、止めないと停止後も利用枠を消費し続ける)。
   - 結果の保存に失敗(DBロック等)したら再試行し、それでも保存できなければ `failed`(結果を保存できませんでした)にする。
   - API: `GET /api/ai/jobs`(新しい順。`status` / `kind` / `limit` で絞り込み)、`GET /api/ai/jobs/{id}`、`POST /api/ai/jobs/{id}/cancel`(`pending` のみ。`cancelled` にする。それ以外は409)。
+- **いつやるかの提案**(`backend/focara/ai/schedule_suggestion.py`、kind `schedule_suggestion`): `POST /api/ai/suggestions/schedule`(任意で `task_ids` / `days`)で、対象タスク・期間内の割り当て状況・曜日種別などを DB から集めてジョブの `params` に保存し、`job_id` を返す(202)。ハンドラは DB を触らず、`params` をプロンプト(`backend/focara/ai/prompts/schedule_suggestion.md`)に埋め込み、ツールを許可せずに実行する。出力の JSON(`suggestions[]`: `task_id` / `scheduled_date` / `time_slot` / `reason`)を検証し、不正な項目は除外して `warnings` に残す。この時点ではタスクを変更しない。ジョブは待たされることがあるため、今日・割り当てられる最初の枠(`ui.day_end_hour` を過ぎたら今日は終わり)は実行時点の値で判定する。予定時刻から決まる日付・枠が期間外か過ぎているタスクは対象にしない。
+  - 反映は `POST /api/ai/suggestions/schedule/{job_id}/apply`(`items[]`: `task_id` / `scheduled_date` / `time_slot`)。ジョブが `succeeded` でなければ409。項目ごとに既存のタスク更新ロジック(`PATCH /api/tasks/{id}` と同じ)で反映し、成否(失敗は404 / 409 / 422 / 500 相当と理由)を返す。予定時刻があるタスクは、日付が予定時刻の日付と異なれば422。一部が失敗しても他は反映する。反映済みの項目はジョブの `result.applied` に、タスクの更新と同じトランザクションで記録し、二重反映は409にする。反映はプロセス内のロックで直列化する。
 - Claude Code の利用上限はアプリ側で設けない。上限到達（429等）や異常終了は、ジョブを `failed` にしてエラー内容を返す。
 - 同時実行数は設定 `ai.max_concurrency`(既定1、1〜16)で制限する。超えた分は `pending` のまま待つ。サブスクリプションの利用枠を意図せず消費しないようにするため。
 - フェーズ計画上、AI基盤の実装は Phase 4 で行う。MVP（Phase 0〜3）では `AIProvider` のインターフェース定義の要否も含め、実装しない。

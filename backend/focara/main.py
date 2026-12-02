@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from focara.ai.jobs import JobRunner
 from focara.api.ai_jobs import router as ai_jobs_router
+from focara.api.ai_suggestions import router as ai_suggestions_router
 from focara.api.config import router as config_router
 from focara.api.deps import get_ai_provider, get_config, get_engine
 from focara.api.habits import router as habits_router
@@ -102,6 +103,7 @@ app.include_router(properties_router)
 app.include_router(logs_router)
 app.include_router(habits_router)
 app.include_router(ai_jobs_router)
+app.include_router(ai_suggestions_router)
 app.include_router(holidays_router)
 
 
