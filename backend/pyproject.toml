@@ -25,6 +25,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["focara*"]
 
+[tool.setuptools.package-data]
+# AI に渡すプロンプト
+"focara.ai" = ["prompts/*.md"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
