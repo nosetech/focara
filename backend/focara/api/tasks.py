@@ -182,6 +182,13 @@ def create_task(body: TaskCreate, session: SessionDep) -> Task:
 @router.patch("/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, body: TaskUpdate, session: SessionDep) -> Task:
     task = _get_or_404(session, task_id)
+    apply_task_update(session, task, body)
+    _commit(session)
+    return task
+
+
+def apply_task_update(session: Session, task: Task, body: TaskUpdate) -> None:
+    """部分更新を task に適用する(commit は呼び出し側)。不正な値は HTTPException(409 / 422)。"""
     values = body.model_dump(exclude_unset=True)
     # title / status は NULL にできない
     for key in ("title", "status"):
@@ -211,8 +218,6 @@ def update_task(task_id: int, body: TaskUpdate, session: SessionDep) -> Task:
             validate_waiting(task)
         except InvalidTransition as e:
             raise HTTPException(422, str(e)) from e
-    _commit(session)
-    return task
 
 
 def _transition(session: Session, task: Task, new_status: str) -> None:

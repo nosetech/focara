@@ -353,3 +353,89 @@ def test_handler_is_registered():
     from focara.ai import jobs
 
     assert jobs.get_handler(schedule_suggestion.KIND) is schedule_suggestion.run
+
+
+def test_apply_rejects_date_different_from_fixed_at(client, engine):
+    fixed = _task(client, title="会議", fixed_at=_fixed_at(TOMORROW, 15))
+    job_id = _succeeded_job(client, engine, _s(fixed, slot="afternoon"))
+    other_day = TOMORROW + timedelta(days=2)
+    res = client.post(
+        f"/api/ai/suggestions/schedule/{job_id}/apply",
+        json={
+            "items": [
+                {"task_id": fixed, "scheduled_date": str(other_day), "time_slot": "afternoon"}
+            ]
+        },
+    )
+    assert [(r["ok"], r["status_code"]) for r in res.json()["results"]] == [(False, 422)]
+    assert client.get(f"/api/tasks/{fixed}").json()["scheduled_date"] is None
+    assert _job(engine, job_id).result.get("applied") is None
+
+    res = client.post(
+        f"/api/ai/suggestions/schedule/{job_id}/apply",
+        json={
+            "items": [{"task_id": fixed, "scheduled_date": str(TOMORROW), "time_slot": "afternoon"}]
+        },
+    )
+    assert res.json()["results"][0]["ok"] is True
+
+
+def test_fixed_tasks_outside_period_are_not_targets(client, engine):
+    in_range = _task(client, title="明日の会議", fixed_at=_fixed_at(TOMORROW, 10))
+    far = _task(client, title="来月の会議", fixed_at=_fixed_at(TODAY + timedelta(days=20), 10))
+    past = _task(client, title="昨日の会議", fixed_at=_fixed_at(YESTERDAY, 10))
+    params = _job(engine, _create_job(client)).params
+    assert [t["task_id"] for t in params["targets"]] == [in_range]
+    url = "/api/ai/suggestions/schedule"
+    assert client.post(url, json={"task_ids": [far]}).status_code == 422
+    assert client.post(url, json={"task_ids": [past]}).status_code == 422
+    assert client.post(url, json={"task_ids": [far], "days": 31}).status_code == 202
+
+
+def _local_dt(day: date, hour: int) -> datetime:
+    return datetime.combine(day, time(hour)).astimezone()
+
+
+def test_current_state_closes_today_after_day_end_hour():
+    state = schedule_suggestion.current_state(_local_dt(TODAY, 13), 22)
+    assert (state["today"], state["current_slot"], state["first_open_slot"]) == (
+        TODAY.isoformat(),
+        "afternoon",
+        "afternoon",
+    )
+    state = schedule_suggestion.current_state(_local_dt(TODAY, 23), 22)
+    assert (state["current_slot"], state["first_open_slot"]) == ("evening", None)
+
+
+def _params(**overrides) -> dict:
+    state = schedule_suggestion.current_state(_local_dt(TODAY, 9), 22)
+    target = {
+        "task_id": 1,
+        "title": "a",
+        "fixed_slot": None,
+        "fixed_date": None,
+        "day_type": None,
+    }
+    calendar = [
+        {"date": (TODAY + timedelta(days=i)).isoformat(), "day_type": "weekday"} for i in range(3)
+    ]
+    return {**state, "days": 3, "calendar": calendar, "targets": [target], **overrides}
+
+
+@pytest.mark.parametrize(
+    ("now", "day", "slot", "ok"),
+    [
+        (_local_dt(TODAY, 9), TODAY, "morning", True),
+        (_local_dt(TODAY, 13), TODAY, "morning", False),  # 実行時点で過ぎた枠
+        (_local_dt(TODAY, 13), TODAY, "afternoon", True),
+        (_local_dt(TODAY, 23), TODAY, "evening", False),  # day_end_hour を過ぎた
+        (_local_dt(TOMORROW, 9), TODAY, "evening", False),  # 実行時点では過去日
+        (_local_dt(TOMORROW, 9), TOMORROW, "morning", True),
+    ],
+)
+def test_run_validates_with_current_time(now, day, slot, ok):
+    provider = StubProvider(_output(_s(1, day=day, slot=slot)))
+    result = schedule_suggestion.run(provider, _params(), now=now)
+    assert (len(result["suggestions"]) == 1) is ok
+    # プロンプトにも実行時点の今日・枠を渡す
+    assert f'"now": "{now.isoformat(timespec="minutes")}"' in provider.calls[0].prompt

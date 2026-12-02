@@ -8,19 +8,27 @@
 applied は反映済みの項目の記録で、同じ提案の二重反映を防ぐ(反映後もジョブは履歴として残す)。
 """
 
+import logging
+import threading
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from focara.ai import schedule_suggestion
 from focara.api.deps import ConfigDep, SessionDep
-from focara.api.tasks import TaskOut, TaskUpdate, TimeSlot, update_task
+from focara.api.tasks import TaskOut, TaskUpdate, TimeSlot, apply_task_update
 from focara.db.models import AIJob, Task
 
 router = APIRouter(prefix="/api/ai/suggestions/schedule", tags=["ai"])
+logger = logging.getLogger(__name__)
+
+# 反映は直列に行う(同時に反映されて二重反映・反映済みの記録の上書きが起きないように)。
+# バックエンドは1プロセスで動かす前提(docs/architecture.md 4-2)。
+_apply_lock = threading.Lock()
 
 
 class ScheduleSuggestionRequest(BaseModel):
@@ -49,7 +57,7 @@ class ApplyRequest(BaseModel):
 class ApplyItemResult(BaseModel):
     task_id: int
     ok: bool
-    # 失敗時の HTTP ステータス相当(404 / 409 / 422)と理由
+    # 失敗時の HTTP ステータス相当(404 / 409 / 422 / 500)と理由
     status_code: int | None = None
     detail: str | None = None
     task: TaskOut | None = None
@@ -93,6 +101,7 @@ def _fail(task_id: int, status_code: int, detail: str) -> ApplyItemResult:
 
 
 def _apply_one(session: Session, job: AIJob, item: ApplyItem) -> ApplyItemResult:
+    """1件を反映する。タスクの更新と反映済みの記録は同じトランザクションで commit する。"""
     result: dict[str, Any] = job.result or {}
     suggested = {s["task_id"] for s in result.get("suggestions", [])}
     if item.task_id not in suggested:
@@ -104,28 +113,40 @@ def _apply_one(session: Session, job: AIJob, item: ApplyItem) -> ApplyItemResult
         return _fail(item.task_id, 404, "タスクが見つかりません")
     if task.status in schedule_suggestion.CLOSED_STATUSES:
         return _fail(item.task_id, 409, "完了・キャンセル済みのタスクには反映できません")
+    fixed_date = task.fixed_at.astimezone().date() if task.fixed_at is not None else None
+    if fixed_date is not None and item.scheduled_date != fixed_date:
+        return _fail(
+            item.task_id,
+            422,
+            f"予定時刻があるタスクの日付は、予定時刻の日付({fixed_date.isoformat()})にしてください",
+        )
     try:
         # 既存のタスク更新ロジックで反映する(予定時刻つきタスクの枠の食い違いは 422)
-        updated = update_task(
-            item.task_id,
-            TaskUpdate(scheduled_date=item.scheduled_date, time_slot=item.time_slot),
+        apply_task_update(
             session,
+            task,
+            TaskUpdate(scheduled_date=item.scheduled_date, time_slot=item.time_slot),
         )
+        # 反映済みとして記録する(JSON 列は再代入しないと変更が検出されない)
+        applied = dict(result.get("applied") or {})
+        applied[str(item.task_id)] = {
+            "scheduled_date": item.scheduled_date.isoformat(),
+            "time_slot": item.time_slot,
+            "applied_at": datetime.now(UTC).isoformat(),
+        }
+        job.result = {**result, "applied": applied}
+        session.commit()
     except HTTPException as e:
         session.rollback()
         return _fail(item.task_id, e.status_code, str(e.detail))
-    out = TaskOut.model_validate(updated)
-
-    # 反映済みとして記録する(JSON 列は再代入しないと変更が検出されない)
-    applied = dict(result.get("applied") or {})
-    applied[str(item.task_id)] = {
-        "scheduled_date": item.scheduled_date.isoformat(),
-        "time_slot": item.time_slot,
-        "applied_at": datetime.now(UTC).isoformat(),
-    }
-    job.result = {**result, "applied": applied}
-    session.commit()
-    return ApplyItemResult(task_id=item.task_id, ok=True, task=out)
+    except IntegrityError as e:
+        session.rollback()
+        return _fail(item.task_id, 422, f"不正な値です: {e.orig}")
+    except SQLAlchemyError:
+        session.rollback()
+        logger.exception("提案の反映に失敗しました(job_id=%s, task_id=%s)", job.id, item.task_id)
+        return _fail(item.task_id, 500, "保存に失敗しました")
+    return ApplyItemResult(task_id=item.task_id, ok=True, task=TaskOut.model_validate(task))
 
 
 @router.post("/{job_id}/apply", response_model=ApplyResponse)
@@ -136,8 +157,11 @@ def apply_schedule_suggestion(
 
     ジョブが succeeded でなければ 409。項目ごとに反映し、一部が失敗しても他は反映する。
     """
-    job = _get_job_or_404(session, job_id)
-    if job.status != "succeeded":
-        raise HTTPException(409, "完了(succeeded)した提案ジョブだけ反映できます")
-    results = [_apply_one(session, job, item) for item in body.items]
+    with _apply_lock:
+        job = _get_job_or_404(session, job_id)
+        # ロックを取る前に読んだ値ではなく、直前に反映された記録を含む最新の値で判定する
+        session.refresh(job)
+        if job.status != "succeeded":
+            raise HTTPException(409, "完了(succeeded)した提案ジョブだけ反映できます")
+        results = [_apply_one(session, job, item) for item in body.items]
     return ApplyResponse(job_id=job_id, results=results)
