@@ -101,6 +101,8 @@ export interface ReviewItem {
 }
 
 export const AI_DAY_OPTIONS = [7, 14, 31] as const;
+/** 期間の最大(バックエンドの MAX_DAYS と同じ) */
+export const MAX_AI_DAYS = 31;
 export const DEFAULT_AI_DAYS = 14;
 /** 既存+提案の見積合計がこれ以上の日は「多め」 */
 export const HEAVY_MINUTES = 360;
@@ -193,8 +195,12 @@ export function isAiTarget(t: SuggestTask, today: string, days: number) {
   return true;
 }
 
-/** 選択(チェック)したタスクのうち、提案の対象にできるもの */
-export function selectableForAi(t: SuggestTask, today: string, days: number) {
+/** 選択(チェック)したタスクのうち、提案の対象にできるもの(バックエンドで 422 にならないもの) */
+export function selectableForAi(
+  t: Pick<SuggestTask, "status" | "fixed_at">,
+  today: string,
+  days: number,
+) {
   if (!TARGET_STATUSES.includes(t.status)) return false;
   if (t.fixed_at) {
     const fixed = toYmd(new Date(t.fixed_at));
@@ -309,7 +315,8 @@ export function buildItems(
       slot: s.time_slot,
       origDate: s.scheduled_date,
       origSlot: s.time_slot,
-      accept: true,
+      // 期間が過ぎて提案の日付が過去になった行は、既定で却下にする
+      accept: s.scheduled_date >= today,
       locked: !!t?.fixed_at,
       reason: s.reason,
       applied: isApplied,
@@ -334,7 +341,11 @@ export function applyPayload(items: readonly ReviewItem[]) {
   }));
 }
 
-/** 反映APIの結果を行に反映する。成功は反映済み、失敗は理由つき */
+/** 反映済みとして記録されていて、反映できなかった(別の画面などで先に反映した) */
+const alreadyApplied = (r: ApplyItemResult) =>
+  r.status_code === 409 && (r.detail ?? "").includes("反映済み");
+
+/** 反映APIの結果を行に反映する。成功(と反映済み)は反映済み、失敗は理由つき */
 export function mergeApplyResults(
   items: readonly ReviewItem[],
   results: readonly ApplyItemResult[],
@@ -343,7 +354,7 @@ export function mergeApplyResults(
   return items.map((i) => {
     const r = byId.get(i.taskId);
     if (!r) return i;
-    return r.ok
+    return r.ok || alreadyApplied(r)
       ? { ...i, applied: true, failed: false, failReason: "" }
       : { ...i, failed: true, failReason: r.detail || "反映できませんでした" };
   });

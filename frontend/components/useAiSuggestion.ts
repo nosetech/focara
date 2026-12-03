@@ -100,11 +100,12 @@ export function useAiSuggestion({
     setRestoring(false);
   }, []);
 
-  /** ジョブが終わったら、確認の行を作る */
+  /** ジョブが終わったら、確認の行を作る(stale なら捨てる。別のジョブに替わった後に書かないため) */
   const settle = useCallback(
-    async (j: SuggestionJob) => {
+    async (j: SuggestionJob, stale: () => boolean) => {
       if (j.status !== "succeeded") return;
       const ts = await loadTasks();
+      if (stale()) return;
       const { today: t, projectName: pn } = ref.current;
       setItems(buildItems(j, ts, pn, t));
     },
@@ -118,11 +119,19 @@ export function useAiSuggestion({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSaved(s);
     setRestoring(true);
+    let stop = false;
     apiFetch<SuggestionJob>(`/ai/jobs/${s.id}`)
       .then(async (j) => {
+        if (stop) return;
         const sugs = j.result?.suggestions ?? [];
         const applied = j.result?.applied ?? {};
+        const jobToday = j.params?.today;
+        // 提案の期間が過ぎたジョブは、日付が過去になっているので開き直さない
+        const expired =
+          !!jobToday &&
+          addDaysYmd(jobToday, (j.params?.days ?? 14) - 1) < ref.current.today;
         const finished =
+          expired ||
           j.status === "cancelled" ||
           (j.status === "succeeded" &&
             sugs.every((x) => String(x.task_id) in applied));
@@ -130,14 +139,19 @@ export function useAiSuggestion({
           clear();
           return;
         }
-        await settle(j);
+        await settle(j, () => stop);
+        if (stop) return;
         setJob(j);
         setRestoring(false);
       })
       .catch((e) => {
+        if (stop) return;
         if (e instanceof ApiError && e.status === 404) clear();
         else setRestoring(false);
       });
+    return () => {
+      stop = true;
+    };
   }, [clear, settle]);
 
   // 待機中・実行中はポーリングで状態を取る(SSEは使わない)
@@ -158,7 +172,7 @@ export function useAiSuggestion({
           ).catch(() => []);
           if (!stop) setQueue(queueAhead(jobId, all));
         }
-        if (done(j.status)) await settle(j);
+        if (done(j.status)) await settle(j, () => stop);
         if (stop) return;
         setConnLost(false);
         setJob(j);
@@ -279,8 +293,9 @@ export function useAiSuggestion({
         phase,
         createdLabel: job ? createdLabel(job.created_at) : "",
         scopeLabel: targets != null ? scopeLabel(targets, days) : "",
+        today,
         minDate,
-        maxDate: addDaysYmd(jobToday, days - 1),
+        maxDate: [addDaysYmd(jobToday, days - 1), minDate].sort()[1],
         queueAhead: queue,
         startedAt: job?.started_at ?? null,
         errKind: errorKind(job?.error ?? null),
@@ -296,6 +311,7 @@ export function useAiSuggestion({
     : null;
 
   return {
+    jobId,
     view,
     busy: phase === "pending" || phase === "running",
     pendingCount: phase === "review" ? pendingAccepted(items).length : 0,

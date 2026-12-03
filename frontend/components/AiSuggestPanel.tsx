@@ -23,6 +23,8 @@ import styles from "./AiSuggestPanel.module.css";
 /** 提案パネルに渡す表示用の状態 */
 export interface AiPanelView {
   phase: Phase;
+  /** 今日(YYYY-MM-DD)。日付の見出しの「今日」に使う */
+  today: string;
   createdLabel: string;
   scopeLabel: string;
   /** 期間の初日(今日)と最終日。日付の編集の範囲 */
@@ -458,7 +460,7 @@ export function AiSuggestPanel({
               <div className={styles.groupHead}>
                 <span className={styles.groupDate}>
                   {dayLabel(g.date)}
-                  {g.date === view.minDate && (
+                  {g.date === view.today && (
                     <span className={styles.rel}>今日</span>
                   )}
                 </span>

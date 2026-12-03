@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/lib/api";
-import { DEFAULT_AI_DAYS, HIGHLIGHT_MS, isAiTarget } from "@/lib/aiSuggest";
+import {
+  DEFAULT_AI_DAYS,
+  HIGHLIGHT_MS,
+  MAX_AI_DAYS,
+  isAiTarget,
+  selectableForAi,
+} from "@/lib/aiSuggest";
 import { arrangeFixed } from "@/lib/order";
 import {
   COLUMNS,
@@ -76,7 +82,10 @@ function AssignScreenBody({ date }: { date: Date }) {
   const [popAnchor, setPopAnchor] = useState<DOMRect | null>(null);
   const [aiScope, setAiScope] = useState<"all" | "sel">("all");
   const [aiDays, setAiDays] = useState(DEFAULT_AI_DAYS);
-  const [tasksLoaded, setTasksLoaded] = useState(false);
+  // 起動ポップオーバーの件数の読み込み状態
+  const [tasksLoad, setTasksLoad] = useState<"loading" | "error" | "ready">(
+    "loading",
+  );
   const [starting, setStarting] = useState(false);
   // 反映したタスクのカードを短くハイライトする
   const [hl, setHl] = useState<number[]>([]);
@@ -148,16 +157,25 @@ function AssignScreenBody({ date }: { date: Date }) {
   const openPop = () => {
     setPopAnchor(aiButton.current?.getBoundingClientRect() ?? null);
     setPopOpen(true);
+    setTasksLoad("loading");
     ai.loadTasks()
-      .then(() => setTasksLoaded(true))
-      .catch(() => setTasksLoaded(true));
+      .then(() => setTasksLoad("ready"))
+      // 件数を出せなくても作成はできる(対象はバックエンドが決める)
+      .catch(() => setTasksLoad("error"));
   };
 
   // チェックのうち、いま未割り当て列にあるもの(割り当て済みになったものは数えない)
   const unassignedIds = new Set(
     [...candidates, ...unslotted(scheduled)].map((t) => t.id),
   );
-  const selected = checked.filter((id) => unassignedIds.has(id));
+  const byId = new Map(
+    [...candidates, ...scheduled].map((t) => [t.id, t] as const),
+  );
+  // 予定時刻が選んだ期間の外・過去のタスクはバックエンドで対象にできない(422)ので除く
+  const selected = checked.filter((id) => {
+    const t = byId.get(id);
+    return unassignedIds.has(id) && !!t && selectableForAi(t, today, aiDays);
+  });
 
   const startAi = async () => {
     const ids = aiScope === "sel" && selected.length ? selected : null;
@@ -306,6 +324,7 @@ function AssignScreenBody({ date }: { date: Date }) {
       // 習慣の子はAI提案の対象にしない(バックエンドの既定の対象と同じ)
       key === "none" &&
       t.habit_id == null &&
+      selectableForAi(t, today, MAX_AI_DAYS) &&
       t.status !== "done" &&
       t.status !== "cancelled";
     return (
@@ -576,10 +595,11 @@ function AssignScreenBody({ date }: { date: Date }) {
           anchor={popAnchor}
           desktop={desktop}
           allCount={
-            tasksLoaded
+            tasksLoad === "ready"
               ? ai.tasks.filter((t) => isAiTarget(t, today, aiDays)).length
               : null
           }
+          loading={tasksLoad === "loading"}
           selCount={selected.length}
           scope={aiScope}
           days={aiDays}
@@ -595,6 +615,7 @@ function AssignScreenBody({ date }: { date: Date }) {
         (() => {
           const panel = (
             <AiSuggestPanel
+              key={ai.jobId ?? undefined}
               variant={desktop ? "panel" : "sheet"}
               view={ai.view}
               onPatch={ai.patch}

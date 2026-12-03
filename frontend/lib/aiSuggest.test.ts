@@ -306,6 +306,44 @@ test("mergeApplyResults は成功を反映済み、失敗を理由つきにす�
   });
 });
 
+test("別の画面で反映済みだった行(409)は反映済みにする", () => {
+  const [row] = mergeApplyResults(
+    [item(1)],
+    [
+      {
+        task_id: 1,
+        ok: false,
+        status_code: 409,
+        detail: "この提案はすでに反映済みです",
+      },
+    ],
+  );
+  assert.equal(row.applied, true);
+  assert.equal(row.failed, false);
+});
+
+test("提案の日付が過去になった行は既定で却下にする", () => {
+  const [row] = buildItems(
+    job({
+      result: {
+        suggestions: [
+          {
+            task_id: 1,
+            title: "a",
+            scheduled_date: "2026-10-14",
+            time_slot: "evening",
+            reason: "",
+          },
+        ],
+      },
+    }),
+    [task(1)],
+    () => "",
+    "2026-10-15",
+  );
+  assert.equal(row.accept, false);
+});
+
 test("applySummary は全件反映で完了、反映前は出さない", () => {
   const done = [item(1, { applied: true }), item(2, { accept: false })];
   assert.deepEqual(applySummary(done, 1), {

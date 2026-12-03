@@ -96,6 +96,7 @@ export function AiSuggestLauncher({
   selCount,
   scope,
   days,
+  loading,
   starting,
   onScope,
   onDays,
@@ -104,7 +105,10 @@ export function AiSuggestLauncher({
 }: {
   anchor: DOMRect | null;
   desktop: boolean;
+  /** 「日付・枠が未設定のタスク」の件数。読み込み中・取得できないときは null */
   allCount: number | null;
+  /** 件数を読み込み中(読み込み中だけ「提案を作成」を押せなくする) */
+  loading: boolean;
   selCount: number;
   scope: "all" | "sel";
   days: number;
@@ -218,7 +222,7 @@ export function AiSuggestLauncher({
           </button>
           <button
             className={styles.start}
-            disabled={noTarget || starting || allCount === null}
+            disabled={noTarget || starting || loading}
             title={noTarget ? "提案できるタスクがありません" : undefined}
             onClick={onStart}
           >
