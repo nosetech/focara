@@ -252,3 +252,145 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* AI提案: 未割り当て列のチェックボックス・選択バー・反映後のハイライト(Focara 整理画面.dc.html) */
+.card {
+  position: relative;
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.titleRow .title {
+  flex: 1;
+  min-width: 0;
+}
+
+.check {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -5px 0 -5px -8px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-ink);
+}
+
+.checkBox {
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  border: 1.5px solid var(--ink3);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.check[data-on] .checkBox {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+/* デスクトップはカードの左上の角。ホバー時と1件以上チェック中のときに出す */
+@media (min-width: 900px) {
+  .card > .check {
+    position: absolute;
+    left: -9px;
+    top: -9px;
+    width: 28px;
+    height: 28px;
+    margin: 0;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+
+  .card:hover > .check,
+  .card:focus-within > .check,
+  .card > .check[data-on],
+  .card > .check[data-any] {
+    opacity: 1;
+  }
+}
+
+.selBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-height: 36px;
+  padding: 2px 4px 2px 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 12.5px;
+}
+
+/* 列が狭いときはボタンを次の行へ折り返す(文字を重ねない) */
+.selCount {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+
+.selNum {
+  font-family: var(--font-mono), monospace;
+}
+
+.selAi,
+.selClear {
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.selAi {
+  padding: 0 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.selDot {
+  opacity: 0.5;
+}
+
+@keyframes hl {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.card[data-hl] {
+  animation: hl 2.6s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-hl] {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}

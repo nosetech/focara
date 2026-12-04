@@ -1,0 +1,256 @@
+/* 値は Focara 整理画面.dc.html(3枠割り当てのAI提案の起動)に合わせる */
+.button {
+  flex: none;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.button:hover {
+  border-color: var(--ink3);
+}
+
+.sparkle {
+  flex: none;
+  stroke: var(--accent);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  flex: none;
+  stroke: var(--accent);
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+.deskLabel {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .deskLabel {
+    display: inline;
+  }
+
+  .mobLabel {
+    display: none;
+  }
+}
+
+.badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-ink);
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+}
+
+.root[data-desktop] .backdrop {
+  background: transparent;
+}
+
+.pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  padding: 20px 20px calc(34px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  outline: none;
+}
+
+.root[data-desktop] .pop {
+  right: auto;
+  bottom: auto;
+  width: 320px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lead {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.field .legend {
+  margin-bottom: 0;
+}
+
+.opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.opt[data-on] {
+  border-color: var(--ink3);
+  background: var(--sunk);
+}
+
+.opt input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.optLabel {
+  flex: 1;
+}
+
+.optCount {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.seg {
+  display: flex;
+  gap: 2px;
+  background: var(--sunk);
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.seg button {
+  flex: 1;
+  height: 32px;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  background: transparent;
+  color: var(--ink2);
+}
+
+.seg button[data-on] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cancel {
+  height: 40px;
+  padding: 0 14px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.start {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.start:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
