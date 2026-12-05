@@ -23,7 +23,7 @@
 
 - 利用者は1名で、データ量はタスク・日記ログ程度（年間数千〜数万行）。SQLite で性能上の問題はない。
 - サーバプロセスが不要で、ローカルPC・launchd 運用と相性が良い。DBファイル単体のコピーでバックアップでき、バージョン別のDB分離（3章）も容易。
-- 書き込みはAPIと将来のAIジョブ・MCPサーバーの複数プロセスから並行しうるため、WALモードと `busy_timeout` を有効にする。
+- 書き込みはAPIと将来のAIジョブなど複数の経路から並行しうるため、WALモードと `busy_timeout` を有効にする（MCPサーバーはDBに直接アクセスせず API を呼ぶ。4-3）。
 - スキーマ変更は Alembic で管理する。SQLite の `ALTER TABLE` 制約には batch mode（`render_as_batch=True`）で対応する。
 - 将来 PostgreSQL 等へ移す場合に備え、SQLAlchemy を介して SQLite 固有機能への依存を最小限にする。
 
@@ -73,6 +73,7 @@
 | 待ち受けアドレス | 既定は `127.0.0.1`。LAN/Tailscale公開は設定で有効化し、適用するのは frontend のみ |
 | launchdジョブ名 | `com.nosetech.focara.<instance>.<job>`（`<job>` は `backend` / `frontend` など）。`instance` は設定ファイルで指定する |
 | ログ | 展開先配下の `logs/` に出力する |
+| MCPサーバーの接続先 | `mcp.backend_url` で指定する。未指定なら `http://127.0.0.1:<backend.port>` で、同じ展開先の backend を呼ぶ |
 | 1日の終了時刻 | `ui.day_end_hour`（0〜23、既定 22）で指定する。この時刻以降、未完了が残っていると実行画面が「1日の予定を終えた」画面に切り替わる。frontend は `GET /api/config` で取得する |
 
 - 設定は YAML ファイル（`config/config.yaml.example` をコミット、実ファイル `config.yaml` は `.gitignore`）で行い、反映はアプリの再起動とする。
@@ -123,7 +124,7 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
   - **出力**: `--output-format stream-json --verbose` の最終 `result` イベントを結果とする。
   - **セッション**: 既定は毎回新規セッション（`--session-id`）。分析など文脈を継続したい用途（スキル実行）のみ、呼び出し側が session_id を保持して `--resume` で再開する。
   - **作業ディレクトリ**: タスク管理用途ではコードリポジトリを触らないため、専用の作業ディレクトリ（設定 `ai.workdir`）を `cwd` に指定する。スキル・プロンプトはここに置く。
-  - **権限**: 非対話のため権限確認ができない。producer-desk のように `--dangerously-skip-permissions` を常用せず、利用するツールを `--allowedTools` で最小限に限定することを基本とする。MCPサーバー（Phase 5）経由のタスク登録に必要なツールのみ許可する。
+  - **権限**: 非対話のため権限確認ができない。producer-desk のように `--dangerously-skip-permissions` を常用せず、利用するツールを `--allowedTools` で最小限に限定することを基本とする。MCPサーバー（Phase 5）経由のタスク登録に必要なツールのみ許可する（MCPツールの指定方法は 4-3）。
   - **ログ**: 実行ごとにログファイルを `logs/ai/` に出力し、保持日数を設定で変更できるようにする。
 - **実装**(`backend/focara/ai/`): `AIProvider.run(AIRequest) -> AIResult`。`AIRequest` はプロンプト・許可ツール(`allowed_tools`)・継続する `session_id`(省略時は新規)・追加のシステムプロンプトを持つ。プロンプトは引数でなく標準入力で渡す。失敗は種別の分かる例外(`AIRateLimitError`(429等) / `AIExecutionError`(`is_error`・異常終了・結果なし) / `AITimeoutError` / `AICommandNotFoundError`、いずれも `AIError` のサブクラスでログのパスを持つ)で返す。
   - 設定: `ai.workdir`(既定 `data/ai`) / `ai.claude_command`(既定 `claude`) / `ai.timeout_seconds`(既定600) / `ai.log_retention_days`(既定30)。ログは `log.dir` 配下の `ai/<timestamp>.log`。
@@ -139,3 +140,12 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
 - Claude Code の利用上限はアプリ側で設けない。上限到達（429等）や異常終了は、ジョブを `failed` にしてエラー内容を返す。
 - 同時実行数は設定 `ai.max_concurrency`(既定1、1〜16)で制限する。超えた分は `pending` のまま待つ。サブスクリプションの利用枠を意図せず消費しないようにするため。
 - フェーズ計画上、AI基盤の実装は Phase 4 で行う。MVP（Phase 0〜3）では `AIProvider` のインターフェース定義の要否も含め、実装しない。
+
+### 4-3. MCPサーバー
+
+- `backend/focara/mcp/`。MCPクライアント（Claude Desktop / Claude Code / Codex など）がローカルPC上でサブプロセスとして起動する stdio サーバーで、`uv run python -m focara.mcp` で起動する。
+- focara の REST API（`/api/*`）を呼ぶ薄いプロセスとし、DBへは直接アクセスしない（ビジネスルールを API 側に一本化する）。接続先は設定 `mcp.backend_url`（3章）。
+- API のエラー（4xx/5xx）・接続失敗は、AI が読んで直せるメッセージ（検証エラーの項目ごとの内容・対処方法）を持つツールのエラー結果として返す。
+- 認証は設けない（`127.0.0.1` bind のローカル運用のため）。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
+- `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*`（またはサーバー名だけの `mcp__focara`）を使う。どちらの書式が効くかは、使う機能の実装時に対象の Claude Code のバージョンで確認する。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
+- ツール一覧・クライアント設定例・実装の構成は `docs/mcp.md` を参照する。

@@ -35,3 +35,8 @@ ai:
   log_retention_days: 30
   # AI ジョブの同時実行数(1〜16)。超えた分は待機する(サブスクリプションの利用枠を意図せず消費しないため)
   max_concurrency: 1
+
+mcp:
+  # MCP サーバー(uv run python -m focara.mcp)が呼ぶ focara API の URL(http(s)://)。
+  # 未指定なら http://127.0.0.1:<backend.port>。別ポート・別ホストの backend を使う場合だけ指定する
+  # backend_url: http://127.0.0.1:8800

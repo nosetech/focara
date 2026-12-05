@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -61,6 +62,13 @@ class AiConfig:
 
 
 @dataclass(frozen=True)
+class McpConfig:
+    # MCP サーバー(python -m focara.mcp)が呼ぶ focara API の接続先。
+    # None(未指定)なら http://127.0.0.1:<backend.port> を使う(Config.mcp_backend_url)。
+    backend_url: str | None = None
+
+
+@dataclass(frozen=True)
 class Config:
     instance: str = "default"
     backend: BackendConfig = field(default_factory=BackendConfig)
@@ -70,6 +78,12 @@ class Config:
     ui: UiConfig = field(default_factory=UiConfig)
     habit: HabitConfig = field(default_factory=HabitConfig)
     ai: AiConfig = field(default_factory=AiConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
+
+    @property
+    def mcp_backend_url(self) -> str:
+        """MCP サーバーが呼ぶ API の接続先(末尾の / なし)。"""
+        return self.mcp.backend_url or f"http://{BACKEND_HOST}:{self.backend.port}"
 
 
 _FRONTEND_HOST_REMOVED = (
@@ -128,13 +142,41 @@ def _string(value: Any, name: str) -> str:
     return value
 
 
+def _http_url(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
+    text = value.strip()
+    try:
+        parts = urlsplit(text)
+        port = parts.port  # ポート番号が数値でない・範囲外なら ValueError
+    except ValueError as e:
+        raise ConfigError(f"{name} の URL が不正です: {value!r}") from e
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
+    if port == 0 or any(c.isspace() for c in text):
+        raise ConfigError(f"{name} の URL が不正です: {value!r}")
+    if "?" in text or "#" in text or "@" in parts.netloc:
+        raise ConfigError(f"{name} にクエリ・フラグメント・認証情報は指定できません: {value!r}")
+    return text.rstrip("/")
+
+
 def parse_config(raw: Any) -> Config:
     """YAML をパースした値を検証して Config にする。不正値は ConfigError。"""
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
         raise ConfigError("設定ファイルのトップレベルはマッピングで指定してください")
-    unknown = set(raw) - {"instance", "backend", "frontend", "db", "log", "ui", "habit", "ai"}
+    unknown = set(raw) - {
+        "instance",
+        "backend",
+        "frontend",
+        "db",
+        "log",
+        "ui",
+        "habit",
+        "ai",
+        "mcp",
+    }
     if unknown:
         raise ConfigError(f"未知の項目があります: {', '.join(sorted(map(str, unknown)))}")
 
@@ -150,6 +192,9 @@ def parse_config(raw: Any) -> Config:
         "ai",
         {"workdir", "claude_command", "timeout_seconds", "log_retention_days", "max_concurrency"},
     )
+
+    mcp = _section(raw, "mcp", {"backend_url"})
+    mcp_backend_url = mcp.get("backend_url")
 
     cfg = Config(
         instance=_string(raw.get("instance", d.instance), "instance"),
@@ -185,6 +230,11 @@ def parse_config(raw: Any) -> Config:
             max_concurrency=_int_range(
                 ai.get("max_concurrency", d.ai.max_concurrency), "ai.max_concurrency", 1, 16
             ),
+        ),
+        mcp=McpConfig(
+            backend_url=None
+            if mcp_backend_url is None
+            else _http_url(mcp_backend_url, "mcp.backend_url")
         ),
     )
     if cfg.backend.port == cfg.frontend.port:
