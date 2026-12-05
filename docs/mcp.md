@@ -78,6 +78,8 @@ macOS では `~/Library/Application Support/Claude/claude_desktop_config.json` �
 
 設定ファイルを既定以外の場所に置く場合は、`"env": { "FOCARA_CONFIG": "/path/to/config.yaml" }` を追加します。
 
+開発中に動作確認用インスタンス(`scripts/dev-instance.sh`。backend は18000番台)へ向ける場合も、`"env": { "FOCARA_CONFIG": "/path/to/focara/.dev-run/config.yaml" }` を指定します(指定しないと運用側の `config/config.yaml` を読み、運用の backend を呼びます)。Claude Code なら `claude mcp add focara -e FOCARA_CONFIG=/path/to/focara/.dev-run/config.yaml -- uv run ...` です。
+
 接続できたら、クライアントから `ping` を呼んで `status: ok` と `api_version` が返ることを確認してください。
 
 ## AI 実行基盤(`claude -p`)から使う場合の許可ツール
@@ -85,6 +87,6 @@ macOS では `~/Library/Application Support/Claude/claude_desktop_config.json` �
 focara 自身が `AIProvider`(`ClaudeCodeProvider`、`claude -p`)で AI を実行するときは、`--dangerously-skip-permissions` を使わず、`AIRequest.allowed_tools`(`--allowedTools` に渡る)で使わせるツールを限定します(`docs/architecture.md` 4-2)。
 
 - MCP ツールの名前は `mcp__<サーバー名>__<ツール名>` です。サーバー名を `focara` で登録した場合、`ping` は `mcp__focara__ping` になります。
-- 用途ごとに必要なツールだけを個別に列挙するのを基本とします(例: `allowed_tools=("mcp__focara__ping",)`)。focara の全ツールを許可してよい用途に限り、`mcp__focara__*` を指定します。
+- 用途ごとに必要なツールだけを個別に列挙するのを基本とします(例: `allowed_tools=("mcp__focara__ping",)`)。focara の全ツールを許可してよい用途に限り、`mcp__focara__*`(またはサーバー名だけの `mcp__focara`)を指定します。ワイルドカードの扱いは Claude Code のバージョンで変わりうるため、使う機能の実装時に、対象のバージョンで効くことを確認してください。
 - `claude -p` は `ai.workdir` を作業ディレクトリとして起動します。MCP サーバーの登録(`--mcp-config` 等)を `AIRequest` から指定する仕組みは、MCP 経由でタスクを登録する機能を実装するときに追加します。現時点(ツールは `ping` のみ)では、AI 実行基盤から MCP ツールを使う用途はありません。
 - `ClaudeCodeProvider` は子プロセスに `FOCARA_CONFIG` を渡しません。MCP サーバーは `uv run --directory <backend>` で起動し、既定の `../config/config.yaml` を読ませてください(別の設定ファイルを使う場合は MCP サーバーの設定の `env` で明示します)。

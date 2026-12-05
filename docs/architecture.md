@@ -23,7 +23,7 @@
 
 - 利用者は1名で、データ量はタスク・日記ログ程度（年間数千〜数万行）。SQLite で性能上の問題はない。
 - サーバプロセスが不要で、ローカルPC・launchd 運用と相性が良い。DBファイル単体のコピーでバックアップでき、バージョン別のDB分離（3章）も容易。
-- 書き込みはAPIと将来のAIジョブ・MCPサーバーの複数プロセスから並行しうるため、WALモードと `busy_timeout` を有効にする。
+- 書き込みはAPIと将来のAIジョブなど複数の経路から並行しうるため、WALモードと `busy_timeout` を有効にする（MCPサーバーはDBに直接アクセスせず API を呼ぶ。4-3）。
 - スキーマ変更は Alembic で管理する。SQLite の `ALTER TABLE` 制約には batch mode（`render_as_batch=True`）で対応する。
 - 将来 PostgreSQL 等へ移す場合に備え、SQLAlchemy を介して SQLite 固有機能への依存を最小限にする。
 
@@ -147,5 +147,5 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
 - focara の REST API（`/api/*`）を呼ぶ薄いプロセスとし、DBへは直接アクセスしない（ビジネスルールを API 側に一本化する）。接続先は設定 `mcp.backend_url`（3章）。
 - API のエラー（4xx/5xx）・接続失敗は、AI が読んで直せるメッセージ（検証エラーの項目ごとの内容・対処方法）を持つツールのエラー結果として返す。
 - 認証は設けない（`127.0.0.1` bind のローカル運用のため）。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
-- `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*` を使う。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
+- `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*`（またはサーバー名だけの `mcp__focara`）を使う。どちらの書式が効くかは、使う機能の実装時に対象の Claude Code のバージョンで確認する。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
 - ツール一覧・クライアント設定例・実装の構成は `docs/mcp.md` を参照する。

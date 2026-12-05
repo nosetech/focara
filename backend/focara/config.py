@@ -64,7 +64,7 @@ class AiConfig:
 @dataclass(frozen=True)
 class McpConfig:
     # MCP サーバー(python -m focara.mcp)が呼ぶ focara API の接続先。
-    # None(未指定)なら http://127.0.0.1:<backend.port> を使う(resolved_backend_url)。
+    # None(未指定)なら http://127.0.0.1:<backend.port> を使う(Config.mcp_backend_url)。
     backend_url: str | None = None
 
 
@@ -145,16 +145,19 @@ def _string(value: Any, name: str) -> str:
 def _http_url(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
+    text = value.strip()
     try:
-        parts = urlsplit(value.strip())
-        parts.port  # noqa: B018  ポート番号が不正なら ValueError
+        parts = urlsplit(text)
+        port = parts.port  # ポート番号が数値でない・範囲外なら ValueError
     except ValueError as e:
         raise ConfigError(f"{name} の URL が不正です: {value!r}") from e
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
-    if parts.query or parts.fragment or parts.username or parts.password:
+    if port == 0 or any(c.isspace() for c in text):
+        raise ConfigError(f"{name} の URL が不正です: {value!r}")
+    if "?" in text or "#" in text or "@" in parts.netloc:
         raise ConfigError(f"{name} にクエリ・フラグメント・認証情報は指定できません: {value!r}")
-    return value.strip().rstrip("/")
+    return text.rstrip("/")
 
 
 def parse_config(raw: Any) -> Config:
