@@ -27,6 +27,7 @@ backend(`backend/` で実行。uv + Python 3.11+):
 
 - `uv sync`: 依存関係のインストール
 - `uv run python -m focara.main`: 起動(`127.0.0.1`、ポートは `config/config.yaml` の `backend.port`、既定 8800)
+- `uv run python -m focara.mcp`: MCP サーバー(stdio。接続先は `mcp.backend_url`、クライアント設定例は `docs/mcp.md`)
 - `uv run ruff check . && uv run ruff format --check .`: lint
 - `uv run pytest`: テスト
 

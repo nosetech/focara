@@ -77,3 +77,30 @@ scripts/service.sh uninstall   # 停止して登録を解除
 - frontend の bind 先は `install` / `restart` 時の `.env`(`LAN_IP` / `TAILSCALE_IP`)で決まり、plist に埋め込まれます。
 - `node` / `uv` のパス(nvm・volta 等のバージョン付きパス)は plist に埋め込まれます。更新・移動したら `restart` で作り直してください。
 - 新バージョンに更新したら、新しい展開先で `install` し直します(旧展開先は先に `uninstall`。同じ `instance` だと登録名が同じです)。
+
+## 6. MCP サーバー(任意)
+
+AI(Claude Desktop / Claude Code など)から focara を操作するための MCP サーバーを同梱しています。MCP クライアントがサブプロセスとして起動するため、常駐の設定は不要です。先に手順3で backend を起動しておいてください。
+
+Claude Code の例(`<展開先>` は絶対パス):
+
+```sh
+claude mcp add focara -- uv run --directory <展開先>/backend python -m focara.mcp
+```
+
+Claude Desktop の例(`~/Library/Application Support/Claude/claude_desktop_config.json`。`uv` は `which uv` で調べた絶対パスを書く):
+
+```json
+{
+  "mcpServers": {
+    "focara": {
+      "command": "/opt/homebrew/bin/uv",
+      "args": ["run", "--directory", "<展開先>/backend", "python", "-m", "focara.mcp"]
+    }
+  }
+}
+```
+
+- 接続先の API は `config/config.yaml` の `mcp.backend_url` です。未指定なら `http://127.0.0.1:<backend.port>` を使うので、通常は設定不要です。
+- 接続できたら、クライアントから `ping` ツールを呼んで `status: ok` が返ることを確認してください。
+- 新バージョンに更新したら、MCP クライアントの設定のパスも新しい展開先に書き換えてください。

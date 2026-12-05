@@ -175,3 +175,49 @@ def test_dist_example_is_valid() -> None:
 def test_ai_invalid(ai: dict) -> None:
     with pytest.raises(ConfigError, match="ai"):
         parse_config({"ai": ai})
+
+
+def test_mcp_backend_url_defaults_to_backend_port() -> None:
+    assert parse_config(None).mcp.backend_url is None
+    assert parse_config(None).mcp_backend_url == "http://127.0.0.1:8800"
+    cfg = parse_config({"backend": {"port": 8810}})
+    assert cfg.mcp_backend_url == "http://127.0.0.1:8810"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("http://127.0.0.1:8810", "http://127.0.0.1:8810"),
+        ("http://localhost:8800/", "http://localhost:8800"),
+        ("https://focara.example.com/base/", "https://focara.example.com/base"),
+        (" http://127.0.0.1:8800 ", "http://127.0.0.1:8800"),
+    ],
+)
+def test_mcp_backend_url_applied(value: str, expected: str) -> None:
+    cfg = parse_config({"mcp": {"backend_url": value}})
+    assert cfg.mcp.backend_url == expected
+    assert cfg.mcp_backend_url == expected
+
+
+@pytest.mark.parametrize(
+    "mcp",
+    [
+        {"backend_url": ""},
+        {"backend_url": 8800},
+        {"backend_url": "127.0.0.1:8800"},
+        {"backend_url": "ftp://127.0.0.1"},
+        {"backend_url": "http://"},
+        {"backend_url": "http://127.0.0.1:99999"},
+        {"backend_url": "http://127.0.0.1:8800?x=1"},
+        {"backend_url": "http://user:pass@127.0.0.1:8800"},
+        {"unknown": 1},
+    ],
+)
+def test_mcp_invalid(mcp: dict) -> None:
+    with pytest.raises(ConfigError, match="mcp"):
+        parse_config({"mcp": mcp})
+
+
+def test_mcp_section_must_be_mapping() -> None:
+    with pytest.raises(ConfigError, match="mcp"):
+        parse_config({"mcp": "http://127.0.0.1:8800"})
