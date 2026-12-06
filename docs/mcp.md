@@ -18,7 +18,6 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 | ツール | 内容 |
 | --- | --- |
 | `ping` | 接続先の focara API への疎通と、API・MCP サーバーのバージョンを返す(動作確認用) |
-
 | `create_task` | タスクを1件登録する。`source="ai"`・ステータス `inbox` で登録し、人が整理画面で仕分ける |
 | `create_tasks` | タスクを最大50件まとめて登録する。1件ずつ成否を返し、一部失敗しても残りは登録する |
 | `list_projects` | プロジェクトの ID・名前を返す(登録時の `project_id` 用) |
