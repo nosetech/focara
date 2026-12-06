@@ -25,6 +25,7 @@ TASK_STATUSES = ("inbox", "next", "someday", "waiting", "done", "cancelled")
 TIME_SLOTS = ("morning", "afternoon", "evening")
 # タスクの曜日種別(NULL は未分類)
 DAY_TYPES = ("weekday", "holiday")
+TASK_SOURCES = ("user", "ai")
 TASK_LOG_ACTIONS = ("completed", "postponed")
 RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
@@ -230,6 +231,7 @@ class Task(Base):
             name="time_slot",
         ),
         CheckConstraint("day_type IS NULL OR " + _in("day_type", DAY_TYPES), name="day_type"),
+        CheckConstraint(_in("source", TASK_SOURCES), name="source"),
         Index(
             "ix_tasks_scheduled_date_time_slot_run_order",
             "scheduled_date",
@@ -271,6 +273,12 @@ class Task(Base):
     memo: Mapped[str | None] = mapped_column(Text)
     # 曜日種別: weekday(平日)/ holiday(休日)/ NULL(未分類)。3枠割り当ての候補の絞り込みに使う
     day_type: Mapped[str | None] = mapped_column(String)
+    # 登録元: user(人)/ ai(MCP 経由の AI)。ai_reviewed_at は AI 登録タスクを人が確認した時刻(UTC)。
+    # NULL は未確認
+    source: Mapped[str] = mapped_column(
+        String, nullable=False, default="user", server_default="user"
+    )
+    ai_reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=_now, onupdate=_now, nullable=False

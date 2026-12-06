@@ -24,6 +24,8 @@ Status = Literal["inbox", "next", "someday", "waiting", "done", "cancelled"]
 TimeSlot = Literal["morning", "afternoon", "evening"]
 # 曜日種別。None は未分類
 DayType = Literal["weekday", "holiday"]
+# 登録元。AI(MCP)経由の登録は ai
+Source = Literal["user", "ai"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 # 日付として保存する列(DB上は YYYY-MM-DD の文字列)
@@ -50,6 +52,7 @@ class TaskFields(BaseModel):
 class TaskCreate(TaskFields):
     title: Title
     status: Status = "inbox"
+    source: Source = "user"
 
 
 class TaskUpdate(TaskFields):
@@ -76,6 +79,8 @@ class TaskOut(TaskFields):
     project_order: int | None = None
     habit_id: int | None = None
     occurrence_date: date | None = None
+    source: Source = "user"
+    ai_reviewed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
