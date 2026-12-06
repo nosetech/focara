@@ -1,9 +1,9 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -144,8 +144,26 @@ def list_tasks(
     project_id: int | None = None,
     scheduled_date: date | None = None,
     habit_id: int | None = None,
+    q: str | None = None,
+    scheduled_from: date | None = None,
+    scheduled_to: date | None = None,
+    source: Source | None = None,
+    limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[Task]:
     stmt = select(Task).order_by(Task.id)
+    if q is not None and q.strip():
+        # タイトル・メモの部分一致(LIKE のワイルドカードは文字として扱う)
+        escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = stmt.where(
+            or_(Task.title.like(pattern, escape="\\"), Task.memo.like(pattern, escape="\\"))
+        )
+    if scheduled_from is not None:
+        stmt = stmt.where(Task.scheduled_date >= scheduled_from.isoformat())
+    if scheduled_to is not None:
+        stmt = stmt.where(Task.scheduled_date <= scheduled_to.isoformat())
+    if source is not None:
+        stmt = stmt.where(Task.source == source)
     if status is not None:
         stmt = stmt.where(Task.status == status)
     if project_id is not None:
@@ -156,6 +174,8 @@ def list_tasks(
         stmt = stmt.where(Task.scheduled_date == scheduled_date.isoformat())
     if habit_id is not None:
         stmt = stmt.where(Task.habit_id == habit_id)
+    if limit is not None:
+        stmt = stmt.limit(limit)
     return list(session.scalars(stmt))
 
 
