@@ -55,6 +55,10 @@ interface TaskData {
   habit_id: number | null;
   occurrence_date: string | null;
   day_type: DayType | null;
+  /** 登録元(user: 人 / ai: MCP 経由の AI)。AI 登録の確認フロー用で、現状の画面では使わない */
+  source?: "user" | "ai";
+  /** AI 登録タスクを人が確認した時刻(ISO)。null は未確認 */
+  ai_reviewed_at?: string | null;
 }
 
 interface ProjectOption {

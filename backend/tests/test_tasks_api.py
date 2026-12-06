@@ -226,3 +226,19 @@ def test_day_type_rejects_unknown_value(client):
     assert client.post("/api/tasks", json={"title": "a", "day_type": "weekend"}).status_code == 422
     tid = client.post("/api/tasks", json={"title": "a"}).json()["id"]
     assert client.patch(f"/api/tasks/{tid}", json={"day_type": "sunday"}).status_code == 422
+
+
+def test_source_defaults_to_user_and_accepts_ai(client):
+    body = client.post("/api/tasks", json={"title": "a"}).json()
+    assert (body["source"], body["ai_reviewed_at"]) == ("user", None)
+    body = client.post("/api/tasks", json={"title": "b", "source": "ai"}).json()
+    assert (body["source"], body["ai_reviewed_at"]) == ("ai", None)
+    assert client.get(f"/api/tasks/{body['id']}").json()["source"] == "ai"
+    assert client.post("/api/tasks", json={"title": "c", "source": "robot"}).status_code == 422
+
+
+def test_source_cannot_be_changed_by_update(client):
+    tid = client.post("/api/tasks", json={"title": "a", "source": "ai"}).json()["id"]
+    client.patch(f"/api/tasks/{tid}", json={"source": "user", "title": "b"})
+    body = client.get(f"/api/tasks/{tid}").json()
+    assert (body["title"], body["source"]) == ("b", "ai")

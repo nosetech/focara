@@ -277,3 +277,30 @@ def test_migration_0017_adds_day_type_as_unclassified(tmp_path):
         assert "day_type" not in cols
         assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
     engine.dispose()
+
+
+def test_migration_0018_adds_source_as_user(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0017")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+    upgrade_db(engine)
+    with Session(engine) as s:
+        task = s.query(Task).one()
+        assert (task.source, task.ai_reviewed_at) == ("user", None)
+        assert s.query(TaskProperty).one().key == "k"
+        s.add(Task(title="x", status="next", source="robot"))
+        with pytest.raises(IntegrityError):
+            s.commit()
+    command.downgrade(make_alembic_config(engine), "0017")
+    with engine.connect() as c:
+        cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
+        assert "source" not in cols and "ai_reviewed_at" not in cols
+        assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
+    engine.dispose()
