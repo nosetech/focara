@@ -23,6 +23,7 @@ from focara.api.tasks import router as tasks_router
 from focara.config import BACKEND_HOST, load_config
 from focara.db import create_db_engine, upgrade_db
 from focara.habit_generator import auto_cancel_overdue, carry_over_overdue, generate_all
+from focara.process_title import apply_process_name
 from focara.task_status import release_due_waiting
 
 RELEASE_INTERVAL_SECONDS = 60
@@ -115,6 +116,7 @@ def health() -> dict[str, str]:
 
 
 def run() -> None:
+    apply_process_name()
     # 常に 127.0.0.1 に bind する。公開は frontend 側のみで行う。
     cfg = load_config()  # 不正な設定は ConfigError で起動時に失敗する
     engine = create_db_engine(cfg.db.path)  # DBファイルが無ければ作成する

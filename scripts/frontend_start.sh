@@ -2,6 +2,7 @@
 # frontend をバックグラウンドで起動する。
 #   FOCARA_FRONTEND_MODE=start(既定。未ビルドなら build する) | dev
 # bind 先は LAN_IP / TAILSCALE_IP(どちらか一方)で指定する。未指定なら 127.0.0.1。
+# ps 上のプロセス名は FRONTEND_PROCESS_NAME(既定 focara-frontend。空文字なら変更しない)。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_config
@@ -19,6 +20,12 @@ if [ -z "$DEV_ORIGINS" ] && [ "$FRONTEND_PUBLIC" = 1 ]; then DEV_ORIGINS="$FRONT
 # & はコマンド単体に掛ける(cd && ... のリストに掛けると $! が bash の PID になる)
 (
   cd "$ROOT/frontend"
+  # ビルド(ensure_frontend_build)には渡さず、サーバーの起動にだけ渡す
+  title="$(frontend_process_name)"
+  if [ -n "$title" ]; then
+    NODE_OPTIONS="$(frontend_node_options)"
+    export NODE_OPTIONS PROCESS_TITLE="$title"
+  fi
   FRONTEND_ALLOWED_DEV_ORIGINS="$DEV_ORIGINS" FRONTEND_HOST="$FRONTEND_HOST" FRONTEND_PORT="$FRONTEND_PORT" \
     BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
     nohup npm run "$MODE" >>"$LOG_DIR/frontend.log" 2>&1 &

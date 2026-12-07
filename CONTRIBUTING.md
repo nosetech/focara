@@ -80,6 +80,6 @@ MCP ツール(`backend/focara/mcp/tools/`)や、ツールから見える制約�
 | `scripts/com.nosetech.focara.backend.plist.example` | `scripts/` | 共通実体をコピー |
 | `scripts/lib.sh` / `stop.sh` / `backend_stop.sh` / `frontend_stop.sh` | `scripts/` | 共通実体をコピー |
 | `backend/` | `backend/` | `tests` などを除いてコピー(利用者側で `uv sync --frozen`) |
-| `frontend/` | `frontend/` のビルド | `output: "standalone"` の出力 + `.next/static` + `public/` |
+| `frontend/` | `frontend/` のビルド | `output: "standalone"` の出力 + `.next/static` + `public/` + `scripts/set_process_title.cjs`(プロセス名の設定。起動スクリプト・plist が `--require` で読み込む) |
 
 `scripts/dev-instance.sh` は同梱しません。`scripts/lib.sh` / `stop.sh` / `backend_stop.sh` / `frontend_stop.sh`、設定項目、`start.sh` / `backend_start.sh` / `frontend_start.sh` / `service.sh` / plist テンプレートの挙動を変えたときは `dist/` への反映を確認してください(release-prepare スキルも確認します)。

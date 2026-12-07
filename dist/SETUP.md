@@ -24,7 +24,7 @@ cp config/config.yaml.example config/config.yaml   # ポート・DB・ログの�
 cp .env.example .env                               # frontend の公開先IP(任意)
 ```
 
-`.env` で指定できるのは frontend の公開先IPだけです(backend は常に `127.0.0.1`)。
+`.env` では frontend の公開先IP(backend は常に `127.0.0.1`)と、`ps` に表示するプロセス名を指定できます。
 
 | 変数 | 用途 |
 | --- | --- |
@@ -33,6 +33,8 @@ cp .env.example .env                               # frontend の公開先IP(任
 
 - 両方指定すると起動時エラーになります(どちらか一方だけ指定)。
 - どちらも未指定なら `127.0.0.1`(ローカルのみ)で待ち受けます。`0.0.0.0` は使いません。
+
+`ps` に表示するプロセス名は `BACKEND_PROCESS_NAME`(未指定は `focara-backend`)と `FRONTEND_PROCESS_NAME`(未指定は `focara-frontend`。32 バイトを超える分は切り捨て)で指定します。空文字(例: `BACKEND_PROCESS_NAME=`)なら変更しません。停止は停止スクリプトで行ってください。
 
 ## 3. 起動・停止
 

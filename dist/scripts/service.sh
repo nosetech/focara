@@ -8,6 +8,7 @@
 #   restart   : 設定(config.yaml / .env)を読み直して plist を再生成し、再起動する
 #   render    : plist を生成するだけで登録しない(確認・テスト用。登録済みの plist は上書きされるので、通常は使わない)
 # frontend の bind 先は install / restart 時の .env の LAN_IP / TAILSCALE_IP(どちらか一方)で決まる。
+# ps 上のプロセス名も install / restart 時の .env の BACKEND_PROCESS_NAME / FRONTEND_PROCESS_NAME で決まる。
 set -euo pipefail
 LAUNCHD_HINT="scripts/service.sh stop か uninstall を実行してください"
 # shellcheck source=/dev/null
@@ -69,7 +70,8 @@ render_plist() {
   python3 -I - "$ROOT/scripts/com.nosetech.focara.$svc.plist.example" "$(plist_path "$svc")" \
     "LABEL=$(service_label "$svc")" "ROOT=$ROOT" "PATH=$path" "NODE=$(command -v node)" \
     "LOG_FILE=$LOG_DIR/$svc.log" "FRONTEND_HOST=$FRONTEND_HOST" "FRONTEND_PORT=$FRONTEND_PORT" \
-    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" <<'PY'
+    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" \
+    "BACKEND_PROCESS_NAME=${BACKEND_PROCESS_NAME-focara-backend}" "PROCESS_TITLE=$(frontend_process_name)" <<'PY'
 import sys
 from xml.sax.saxutils import escape
 

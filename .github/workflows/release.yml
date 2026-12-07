@@ -75,6 +75,9 @@ jobs:
           mkdir -p ../pkg/frontend/.next
           cp -a .next/static ../pkg/frontend/.next/static
           cp -a public ../pkg/frontend/public
+          # 起動スクリプトが --require で読み込む(standalone の出力には含まれない)
+          mkdir -p ../pkg/frontend/scripts
+          cp scripts/set_process_title.cjs ../pkg/frontend/scripts/
       - uses: actions/upload-artifact@v7
         with:
           name: frontend-standalone
@@ -130,7 +133,7 @@ jobs:
                    scripts/service.sh scripts/com.nosetech.focara.backend.plist.example scripts/com.nosetech.focara.frontend.plist.example \
                    scripts/backend_start.sh scripts/backend_stop.sh scripts/frontend_start.sh scripts/frontend_stop.sh \
                    backend/pyproject.toml backend/uv.lock \
-                   frontend/server.js frontend/.next/BUILD_ID frontend/.next/static frontend/public/sw.js; do
+                   frontend/server.js frontend/scripts/set_process_title.cjs frontend/.next/BUILD_ID frontend/.next/static frontend/public/sw.js; do
             [ -e "$pkg/$f" ] || { echo "::error::必須ファイルがありません: $f"; exit 1; }
           done
           for f in .env config/config.yaml; do
