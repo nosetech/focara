@@ -1,0 +1,637 @@
+/* 値は Focara 整理画面.dc.html の「AI登録の確認」に合わせる */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  max-width: 900px;
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+/* 要約バナー(一部失敗) */
+.summary {
+  max-width: 900px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 6px 10px 12px;
+  border-radius: 10px;
+  background: var(--sunk);
+  border-left: 3px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.7;
+  box-sizing: border-box;
+}
+
+.summary > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.summaryText {
+  flex: 1;
+  min-width: 0;
+}
+
+.summaryClose {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -5px 0;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+/* 見出し行(全選択・すべて承認) */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.headLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.headLabel .mono {
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+.check {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-ink);
+}
+
+.check span {
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  border: 1.5px solid var(--ink3);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.check span[data-on] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.outline {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.outline:hover:not(:disabled),
+.approve:hover:not(:disabled) {
+  border-color: var(--ink3);
+}
+
+.outline:disabled,
+.approve:disabled,
+.revert:disabled,
+.barButton:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* 選択バー(デスクトップは一覧の上、モバイルは画面下に固定) */
+.bar {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 2px 4px 2px 14px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.barCount {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.barButton {
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-ink);
+  font-size: 13px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.barButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.barStrong {
+  font-weight: 700;
+}
+
+.dotSep {
+  opacity: 0.5;
+}
+
+.short {
+  display: none;
+}
+
+/* 行 */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.row[data-focused] {
+  background: var(--sunk);
+  border-radius: 10px;
+}
+
+.row .check {
+  margin-top: -4px;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  gap: 16px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.memo {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.when {
+  color: var(--ink2);
+}
+
+.when[data-unset] {
+  color: var(--ink3);
+}
+
+.ago {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ago svg {
+  flex: none;
+}
+
+.fail {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+.fail svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+}
+
+.approve {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 取り消しは控えめ。ホバーと確認中・処理中だけ danger */
+.revert {
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12.5px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.revert:hover:not(:disabled),
+.revert[data-hot] {
+  background: var(--sunk);
+  color: var(--danger);
+}
+
+/* 空 */
+.empty > div {
+  padding-bottom: 0;
+}
+
+/* 読み込み中 */
+.skeleton {
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  animation: pulse 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton i {
+  display: block;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.skelHead {
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+}
+
+.skelRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.skelBox {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 5px !important;
+}
+
+.skelBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skelAction {
+  width: 64px;
+  height: 32px;
+  flex: none;
+  border-radius: 8px !important;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* エラー */
+.error {
+  max-width: 440px;
+  padding-top: 48px;
+  display: flex;
+  flex-direction: column;
+}
+
+.errorTitle {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.errorText {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink2);
+  margin-top: 8px;
+}
+
+.detailToggle {
+  align-self: flex-start;
+  margin-top: 10px;
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sunk);
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reload {
+  align-self: flex-start;
+  margin-top: 20px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 取り消しの確認 */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  z-index: 60;
+}
+
+.confirm {
+  position: fixed;
+  z-index: 61;
+  left: 16px;
+  right: 16px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.grabber {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  align-self: center;
+  margin-bottom: 4px;
+}
+
+.confirmTitle {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.confirmText {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.confirmItem {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--sunk);
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.cancel,
+.danger {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cancel {
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.danger {
+  padding: 0 22px;
+  border: none;
+  background: var(--danger);
+  color: var(--on-ink);
+  font-weight: 700;
+}
+
+/* モバイル(900px 未満): 行の下に操作を並べ、選択バーは画面下に固定 */
+@media (max-width: 899px) {
+  .main {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .actions {
+    align-self: stretch;
+  }
+
+  .wrap[data-has-bar] {
+    padding-bottom: 88px;
+  }
+
+  .bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(28px + env(safe-area-inset-bottom));
+    z-index: 30;
+    margin-top: 0;
+    min-height: 48px;
+    padding: 4px 4px 4px 14px;
+    border-radius: 14px;
+    flex-wrap: nowrap;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  .barButton {
+    height: 40px;
+    padding: 0 8px;
+  }
+
+  .long {
+    display: none;
+  }
+
+  .short {
+    display: inline;
+  }
+
+  .dotSep {
+    display: none;
+  }
+
+  .error {
+    padding-top: 40px;
+  }
+}
+
+/* デスクトップ: 中央のダイアログ */
+@media (min-width: 900px) {
+  .confirm {
+    left: calc(50% - 210px);
+    right: auto;
+    top: 180px;
+    bottom: auto;
+    width: 420px;
+    padding: 24px;
+  }
+
+  .grabber {
+    display: none;
+  }
+
+  .cancel,
+  .danger {
+    flex: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

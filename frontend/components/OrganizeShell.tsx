@@ -123,8 +123,14 @@ export function OrganizeShell({
     Promise.all([
       apiFetch<{ status: string; scheduled_date?: string | null }[]>("/tasks"),
       apiFetch<{ active: boolean; ended: boolean }[]>("/habits"),
+      // バッジ用。取れなくても他の件数は出す
+      apiFetch<{ unreviewed_count: number }>("/ai/registrations/count")
+        .then((c) => c.unreviewed_count)
+        .catch(() => 0),
     ])
-      .then(([tasks, habits]) => setCounts(countTasks(tasks, habits)))
+      .then(([tasks, habits, aiUnreviewed]) =>
+        setCounts(countTasks(tasks, habits, aiUnreviewed)),
+      )
       .catch(() => {});
   }, []);
 
@@ -532,7 +538,7 @@ export function OrganizeShell({
 
       <Toast toast={toast} />
 
-      {screen !== "holidays" && (
+      {screen !== "holidays" && screen !== "aireview" && (
         <button
           className={styles.fab}
           onClick={onQuickAdd}
