@@ -82,25 +82,33 @@ export function AiReviewScreen() {
   const [now, setNow] = useState(() => new Date());
   const failRef = useRef(fail);
   const busyRef = useRef(false);
+  const seqRef = useRef(0);
+  const rowsRef = useRef<AiRegistration[]>([]);
+  // サーバーの未確認一覧にある行。これに無く理由だけ残っている行は、次の操作で外す
+  const [freshIds, setFreshIds] = useState<number[]>([]);
   useEffect(() => {
     failRef.current = fail;
   }, [fail]);
 
   const fetchAll = useCallback(
     async (initial: boolean) => {
+      const seq = ++seqRef.current;
       if (initial) setLoad({ state: "loading" });
       try {
         const res = await apiFetch<{ items: AiRegistration[] }>(
           "/ai/registrations",
         );
-        setRows((prev) => {
-          const next = mergeRows(res.items, prev, failRef.current);
-          setSelected((sel) => pruneSelection(sel, next));
-          return next;
-        });
+        // 後から始めた取り直しがあれば、この(古い)応答は捨てる
+        if (seq !== seqRef.current) return;
+        const next = mergeRows(res.items, rowsRef.current, failRef.current);
+        rowsRef.current = next;
+        setRows(next);
+        setFreshIds(res.items.map((t) => t.id));
+        setSelected((sel) => pruneSelection(sel, next));
         setNow(new Date());
         setLoad({ state: "ready" });
       } catch (e) {
+        if (seq !== seqRef.current) return;
         if (initial) setLoad({ state: "error", detail: errorDetail(e) });
         else showToast({ msg: "更新できませんでした。もう一度お試しください" });
       }
@@ -133,6 +141,19 @@ export function AiReviewScreen() {
     busyRef.current = true;
     setConfirmIds(null);
     setBusy({ kind, ids });
+    // 前回の失敗で残っていた、すでに一覧にない行は片付ける
+    const gone = rowsRef.current.filter(
+      (r) => !freshIds.includes(r.id) && !ids.includes(r.id),
+    );
+    if (gone.length > 0) {
+      const goneIds = new Set(gone.map((r) => r.id));
+      rowsRef.current = rowsRef.current.filter((r) => !goneIds.has(r.id));
+      setRows(rowsRef.current);
+      const cleaned = { ...failRef.current };
+      for (const id of goneIds) delete cleaned[id];
+      failRef.current = cleaned;
+      setFail(cleaned);
+    }
     try {
       let results: ItemResult[];
       if (kind === "approve") {
@@ -154,6 +175,10 @@ export function AiReviewScreen() {
       setFail(nextFail);
       setSummary(sum.ng > 0 ? sum : null);
       setSelected((sel) => sel.filter((id) => !ids.includes(id)));
+      // 成功した行は、取り直しに失敗しても一覧から外す
+      const okIds = new Set(results.filter((r) => r.ok).map((r) => r.taskId));
+      rowsRef.current = rowsRef.current.filter((r) => !okIds.has(r.id));
+      setRows(rowsRef.current);
       const toast = toastText(sum);
       if (toast) showToast({ msg: toast });
       await fetchAll(false);
@@ -279,7 +304,7 @@ export function AiReviewScreen() {
               onClick={() =>
                 void run(
                   "approve",
-                  rows.map((r) => r.id),
+                  rows.filter((r) => freshIds.includes(r.id)).map((r) => r.id),
                 )
               }
             >
