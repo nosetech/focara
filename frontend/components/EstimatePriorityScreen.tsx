@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { apiFetch } from "@/lib/api";
 import {
   FIELD_LABEL,
@@ -91,6 +98,19 @@ function SaveStatus({ saving, error }: { saving: boolean; error: boolean }) {
       )}
       {error && (
         <span role="alert" className={styles.saveError}>
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7.5v5.5M12 16.5h.01" />
+          </svg>
           保存できませんでした
         </span>
       )}
@@ -214,19 +234,24 @@ export function EstimatePriorityScreen() {
     [updateTasks, showToast, refreshCounts],
   );
 
+  const fetchSeq = useRef(0);
   const fetchAll = useCallback(
     async (initial: boolean) => {
       if (initial) {
         setLoad("loading");
         viewKey.current = "";
       }
+      const seq = ++fetchSeq.current;
       try {
         const list = await apiFetch<EstimateTask[]>("/tasks");
+        // 後から始めた取り直しがあれば、古い応答は使わない
+        if (seq !== fetchSeq.current) return;
         updateTasks(() =>
           list.filter(isEstimateTarget).map((t) => getSaver().overlay(t)),
         );
         setLoad("ready");
       } catch {
+        if (seq !== fetchSeq.current) return;
         if (initial) setLoad("error");
         else showToast({ msg: "更新できませんでした。もう一度お試しください" });
       }
@@ -248,8 +273,9 @@ export function EstimatePriorityScreen() {
   }, [fetchAll]);
 
   // 表示する行。絞り込みを変えるか読み直すまでは、入力しても消さず並びも変えない
+  // (描画後に決めると「条件に合うタスクはありません」が一瞬出るため、描画前に決める)
   const key = JSON.stringify([filters, onlyUnset]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (load !== "ready") return;
     const matching = filterInbox(tasks, filters, projectName)
       .filter((t) => !onlyUnset || isUnset(t))
@@ -375,6 +401,12 @@ export function EstimatePriorityScreen() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetOpen = sheetTask !== null;
+  useEffect(() => {
+    if (sheetOpen) sheetRef.current?.focus();
+  }, [sheetOpen]);
+
   const closeSheet = () => {
     if (sheetTask) commit(sheetTask.id);
     setSheetId(null);
@@ -403,11 +435,24 @@ export function EstimatePriorityScreen() {
   if (load === "error")
     return (
       <div role="alert" className={styles.message} data-error="">
-        <div className={styles.messageTitle}>読み込めませんでした</div>
+        <div className={styles.messageTitle} data-size="large">
+          読み込めませんでした
+        </div>
         <div className={styles.messageText}>
           タスクの一覧を取得できませんでした。通信状態を確認して、再読み込みしてください。
         </div>
         <button className={styles.retry} onClick={() => void fetchAll(true)}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+          </svg>
           再読み込み
         </button>
       </div>
@@ -612,7 +657,9 @@ export function EstimatePriorityScreen() {
         </>
       ) : summary.total === 0 ? (
         <div className={styles.message}>
-          <div className={styles.messageTitle}>対象のタスクはありません</div>
+          <div className={styles.messageTitle} data-size="large">
+            対象のタスクはありません
+          </div>
           <div className={styles.messageText}>
             inbox・次にやる・いつか・条件待ちの未完了タスクがここに並びます。タスクを追加すると、優先度と見積をまとめて設定できます。
           </div>
@@ -638,7 +685,7 @@ export function EstimatePriorityScreen() {
         </div>
       ) : (
         <div className={styles.message}>
-          <div className={styles.messageTitle}>
+          <div className={styles.messageTitle} data-size="small">
             条件に合うタスクはありません
           </div>
           <button
@@ -657,6 +704,8 @@ export function EstimatePriorityScreen() {
         <>
           <div className={styles.backdrop} onClick={closeSheet} />
           <div
+            ref={sheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="estimate-sheet-title"

@@ -482,6 +482,14 @@
   line-height: 1.5;
 }
 
+.messageTitle[data-size="large"] {
+  font-size: 20px;
+}
+
+.messageTitle[data-size="small"] {
+  font-size: 16px;
+}
+
 .messageTitle[data-done] svg {
   color: var(--accent);
 }
@@ -514,6 +522,9 @@
   color: var(--on-ink);
   font-size: 14px;
   font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .link {
@@ -736,6 +747,12 @@
 
 .next:disabled {
   opacity: 0.45;
+}
+
+@media (min-width: 900px) {
+  .summary {
+    padding: 14px 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
