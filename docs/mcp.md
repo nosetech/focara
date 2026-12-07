@@ -28,6 +28,13 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 
 **削除のツールは作りません**(誤操作の影響を抑えるため)。
 
+### 利用者向けドキュメントの更新
+
+ツールの追加・削除、入出力の項目、制約(API 側の遷移ルールなどを含む)を変えたときは、この文書に加えて、利用者向けの次の2か所も更新してください。
+
+- `dist/SETUP.md` の「MCP でできること / できないこと」
+- `README.md` の「MCP サーバー(AI 連携)」
+
 ### タスクの検索・詳細・更新(`search_tasks` / `get_task` / `update_task` / `transition_task`)
 
 - `search_tasks`
@@ -35,14 +42,14 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
   - 出力: `tasks`(id・title・status・scheduled_date・time_slot・fixed_at・project_id・project_name・priority・estimate_minutes・source)、`count`、`truncated`(上限を超えて残りがあれば `true`)。メモなどの詳細は `get_task` で取得します。
 - `get_task`: 入力は `task_id`。出力は上記に加え、メモ全文・待ち条件・`habit_id`・`ai_reviewed_at`・`created_at` / `updated_at`。
 - `update_task`: タイトル・メモ・優先度・見積もり(分)・予定日・時間帯・予定時刻(開始・終了)・プロジェクトを部分更新します。指定した項目だけが変わり、未指定は変更されません。空(null)に戻したい項目は `clear_fields` に列挙します。同じ項目を更新と `clear_fields` の両方に指定するとエラーです。
-- `transition_task`: `done` / `cancelled` / `next` / `someday` / `waiting` へ変更します。`waiting` にする場合は `wait_condition` か `wait_until` のどちらかが必須で、`waiting` 以外では指定できません。許されない遷移は API のエラー(409 / 422)がそのまま返ります。
+- `transition_task`: `done` / `cancelled` / `next` / `someday` / `waiting` へ変更します。`waiting` にする場合は `wait_condition` か `wait_until` のどちらかが必須で、`waiting` 以外では指定できません。許されない遷移は API のエラー(409 / 422)がそのまま返ります。`cancelled` にできるのは習慣の子タスクだけで、`done` / `cancelled` からは `next` にだけ戻せます。同じステータスへの変更はできないため、`waiting` の待ち条件は一度 `next` に戻してから指定し直します(遷移ルールは `backend/focara/task_status.py`)。
 - 人が作ったタスク(`source=user`)も AI は更新できます。`source` は変わらず、`updated_at` で更新を追えます。人の確認フローの対象は AI が**登録**したタスクに限ります。
 - 習慣から生成された子タスク(`habit_id` あり)は、タイトル・予定日の更新(`clear_fields` での消去を含む)を拒否します。習慣の定義側で管理するためです。メモなどその他の項目は更新できます。
 - 検索の絞り込みは `GET /api/tasks` のクエリパラメータ(`q` / `scheduled_from` / `scheduled_to` / `source` / `limit`)で行います(画面の既存の呼び出しには影響しません)。
 
 ### タスク登録(`create_task` / `create_tasks`)
 
-- AI が登録したタスクは `tasks.source = 'ai'`、`ai_reviewed_at = NULL`(未確認)で記録されます。人が確認・取り消す画面は別途追加します。削除・取り消しのツールは作りません。
+- AI が登録したタスクは `tasks.source = 'ai'`、`ai_reviewed_at = NULL`(未確認)で記録されます。人が整理画面の「AI登録の確認」で承認・取り消します(`docs/architecture.md` 4-4)。削除・取り消しのツールは作りません。
 - 入力のタイムゾーンは AI に任せず、日付は `YYYY-MM-DD`、日時は ISO 8601(オフセット付き。例: `2026-12-05T10:00:00+09:00`)で受けます。オフセットなしの日時はエラーです。
 - 予定時刻(`fixed_at`)をつけたタスクの枠(朝・午後・夜)は開始時刻から自動で決まります。
 - カレンダーなど外部データ由来のタスクは、重複登録を後から検出できるよう `memo` の末尾に出典(例: `出典: Googleカレンダー <イベント名> 2026-12-05 10:00`)を書くようツールの説明で案内しています。重複の検出は検索ツールで AI 側が行います。
@@ -115,5 +122,5 @@ focara 自身が `AIProvider`(`ClaudeCodeProvider`、`claude -p`)で AI を実�
 
 - MCP ツールの名前は `mcp__<サーバー名>__<ツール名>` です。サーバー名を `focara` で登録した場合、`ping` は `mcp__focara__ping` になります。
 - 用途ごとに必要なツールだけを個別に列挙するのを基本とします(例: `allowed_tools=("mcp__focara__ping",)`)。focara の全ツールを許可してよい用途に限り、`mcp__focara__*`(またはサーバー名だけの `mcp__focara`)を指定します。ワイルドカードの扱いは Claude Code のバージョンで変わりうるため、使う機能の実装時に、対象のバージョンで効くことを確認してください。
-- `claude -p` は `ai.workdir` を作業ディレクトリとして起動します。MCP サーバーの登録(`--mcp-config` 等)を `AIRequest` から指定する仕組みは、MCP 経由でタスクを登録する機能を実装するときに追加します。現時点(ツールは `ping` のみ)では、AI 実行基盤から MCP ツールを使う用途はありません。
+- `claude -p` は `ai.workdir` を作業ディレクトリとして起動します。MCP サーバーの登録(`--mcp-config` 等)を `AIRequest` から指定する仕組みは、MCP 経由でタスクを登録する機能を実装するときに追加します。現時点では、AI 実行基盤から MCP ツールを使う用途はありません。
 - `ClaudeCodeProvider` は子プロセスに `FOCARA_CONFIG` を渡しません。MCP サーバーは `uv run --directory <backend>` で起動し、既定の `../config/config.yaml` を読ませてください(別の設定ファイルを使う場合は MCP サーバーの設定の `env` で明示します)。

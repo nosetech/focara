@@ -45,6 +45,10 @@ scripts/dev-instance.sh stop    # 起動したプロセスグループだけを�
 - 常時起動(`scripts/service.sh`、launchd)は運用インスタンス用です。動作確認では `install` しないでください(登録名は `instance` で決まるため、`instance` が同じ運用の登録を上書きします)。
 - 現状 Focara には Slack通知・AI呼び出し・launchdジョブなどの外部副作用がありません。今後追加する際は、動作確認用インスタンスでは無効化してください。
 
+## MCP ツールの変更
+
+MCP ツール(`backend/focara/mcp/tools/`)や、ツールから見える制約を変えたときは、`docs/mcp.md` と利用者向けドキュメント(`dist/SETUP.md` / `README.md`)も更新します。対象箇所は [docs/mcp.md](./docs/mcp.md) の「利用者向けドキュメントの更新」を参照してください。
+
 ## バージョン
 
 - 画面に表示されるバージョンは `backend/pyproject.toml` の `version` が正です。リリース時はここを更新します(更新後に `uv sync` で反映)。
