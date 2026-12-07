@@ -9,7 +9,7 @@ import {
 } from "./organize.ts";
 
 test("整理画面のキーを判定できる", () => {
-  assert.equal(ORGANIZE_SCREENS.length, 10);
+  assert.equal(ORGANIZE_SCREENS.length, 11);
   assert.ok(isOrganizeScreen("holidays"));
   assert.ok(isOrganizeScreen("inbox"));
   assert.ok(isOrganizeScreen("aireview"));
@@ -30,6 +30,8 @@ test("件数はステータスごとに数え、assign は日付未設定の nex
   assert.deepEqual(c, {
     inbox: 2,
     aireview: 4,
+    estimate: 4,
+    estimateTargets: 4,
     assign: 1,
     waiting: 0,
     someday: 0,
@@ -46,6 +48,8 @@ test("日付ラベルと補足", () => {
   const counts = {
     inbox: 3,
     aireview: 0,
+    estimate: 0,
+    estimateTargets: 0,
     assign: 0,
     waiting: 0,
     someday: 0,
@@ -59,6 +63,8 @@ test("日付が決まる前(null)は補足に日付を出さない", () => {
   const counts = {
     inbox: 3,
     aireview: 0,
+    estimate: 0,
+    estimateTargets: 0,
     assign: 2,
     waiting: 0,
     someday: 0,
@@ -89,6 +95,8 @@ test("習慣の補足は終了した習慣があれば件数と表示状態を�
   const counts = {
     inbox: 0,
     aireview: 0,
+    estimate: 0,
+    estimateTargets: 0,
     assign: 0,
     waiting: 0,
     someday: 0,
@@ -113,6 +121,8 @@ test("AI登録の確認の補足は未確認の件数", () => {
   const counts = {
     inbox: 0,
     aireview: 5,
+    estimate: 0,
+    estimateTargets: 0,
     assign: 0,
     waiting: 0,
     someday: 0,
@@ -121,4 +131,17 @@ test("AI登録の確認の補足は未確認の件数", () => {
   };
   assert.equal(screenSub("aireview", counts, null), "未確認 5件");
   assert.equal(screenSub("aireview", null, null), "");
+});
+
+test("見積・優先度の件数は、未完了で習慣の子でないタスクの未設定を数える", () => {
+  const c = countTasks([
+    { status: "inbox" },
+    { status: "next", priority: 1, estimate_minutes: 15 },
+    { status: "waiting", priority: 1, estimate_minutes: null },
+    { status: "next", habit_id: 3 },
+    { status: "done" },
+  ]);
+  assert.equal(c.estimateTargets, 3);
+  assert.equal(c.estimate, 2);
+  assert.equal(screenSub("estimate", c, null), "3件 · 未設定 2件");
 });

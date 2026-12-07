@@ -28,6 +28,7 @@ import {
   type Column,
   type DayFilter,
 } from "@/lib/assign";
+import { consumeAiLaunch } from "@/lib/estimate";
 import type { Holiday } from "@/lib/holidays";
 import { formatEstimate } from "@/lib/inbox";
 import { formatClock, toDateParam, type TimeSlot } from "@/lib/run";
@@ -256,6 +257,13 @@ function AssignScreenBody({ date }: { date: Date }) {
     },
     [day, scheduled, fetchAll, refreshCounts, showToast],
   );
+
+  // 「見積・優先度」の「AIに提案してもらう」から来たときは、ボタンを押した状態にする
+  useEffect(() => {
+    if (load === "loading" || !toolbarEl || !consumeAiLaunch()) return;
+    if (load === "ready")
+      requestAnimationFrame(() => aiButton.current?.click());
+  }, [load, toolbarEl]);
 
   if (load === "loading") return <OrganizeLoading />;
   if (load === "error")

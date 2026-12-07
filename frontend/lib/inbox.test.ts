@@ -65,3 +65,19 @@ test("ステータス絞り込みはプロジェクト画面だけ有効", () =>
     assert.deepEqual(effectiveFilters(screen, f), { ...f, status: "" });
   assert.deepEqual(effectiveFilters("projects", f), f);
 });
+
+test("優先度・見積の未設定で絞り込めるのは見積・優先度の画面だけ", () => {
+  const f = { ...DEFAULT_FILTERS, pri: "none", est: "none" };
+  assert.deepEqual(effectiveFilters("estimate", f), f);
+  assert.deepEqual(effectiveFilters("inbox", f), DEFAULT_FILTERS);
+  const base = { title: "", status: "inbox", project_id: null, created_at: "" };
+  const tasks = [
+    { ...base, id: 1, priority: null, estimate_minutes: null },
+    { ...base, id: 2, priority: null, estimate_minutes: 15 },
+    { ...base, id: 3, priority: 1, estimate_minutes: null },
+  ];
+  assert.deepEqual(
+    filterInbox(tasks, f, () => "").map((t) => t.id),
+    [1],
+  );
+});

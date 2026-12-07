@@ -103,12 +103,18 @@ export interface AiPending {
   onApprove: () => void;
 }
 
+export interface ListValues {
+  priority: number | null;
+  estimate_minutes: number | null;
+}
+
 export function TaskDetail({
   taskId,
   onClose,
   onSaved,
   onMakeHabit,
   aiPending,
+  listValues,
   variant = "sheet",
 }: {
   taskId: number;
@@ -119,6 +125,8 @@ export function TaskDetail({
   onMakeHabit?: (src: HabitSource) => void;
   /** 渡すと、先頭に「AIが登録したタスク · 未確認」の案内と承認ボタンを出す */
   aiPending?: AiPending;
+  /** 一覧側で行内編集する画面が渡す現在値。変わったら表示を合わせる */
+  listValues?: ListValues;
   /** sheet: 画面下から出るシート(モバイル)/ panel: 整理画面の右ペインに埋め込む */
   variant?: "sheet" | "panel";
 }) {
@@ -241,6 +249,20 @@ export function TaskDetail({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll();
   }, [fetchAll]);
+
+  const listPriority = listValues?.priority;
+  const listEstimate = listValues?.estimate_minutes;
+  const ready = load.state === "ready";
+  useEffect(() => {
+    if (!ready || listPriority === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPriority(listPriority);
+  }, [ready, listPriority]);
+  useEffect(() => {
+    if (!ready || listEstimate === undefined) return;
+    estimateSaved.current = listEstimate == null ? "" : String(listEstimate);
+    setEstimate(estimateSaved.current);
+  }, [ready, listEstimate]);
 
   /** 保存を1件実行する。同じ name の保存は失敗時に再試行用として最新のものだけ残す。 */
   const run = useCallback((name: string, fn: () => Promise<void>) => {

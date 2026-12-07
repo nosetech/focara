@@ -64,6 +64,10 @@ const SORT_OPTIONS = [
   { v: "project", l: "プロジェクト順" },
 ];
 
+const ESTIMATE_SORT_OPTIONS = SORT_OPTIONS.map((o) =>
+  o.v === "est" ? { ...o, l: "見積順" } : o,
+);
+
 const TOAST_MS = 4000;
 const PANEL_DEFAULT_WIDTH = 400;
 
@@ -121,7 +125,7 @@ export function OrganizeShell({
 
   const refreshCounts = useCallback(() => {
     Promise.all([
-      apiFetch<{ status: string; scheduled_date?: string | null }[]>("/tasks"),
+      apiFetch<Parameters<typeof countTasks>[0]>("/tasks"),
       apiFetch<{ active: boolean; ended: boolean }[]>("/habits"),
       // バッジ用。取れなくても他の件数は出す
       apiFetch<{ unreviewed_count: number }>("/ai/registrations/count")
@@ -153,6 +157,7 @@ export function OrganizeShell({
   const hasFilter =
     JSON.stringify(activeFilters) !== JSON.stringify(DEFAULT_FILTERS);
   const list = isListScreen(screen);
+  const estimate = screen === "estimate";
   const sub = subOverride ?? screenSub(screen, counts, date, showEndedHabits);
 
   const select = (
@@ -336,7 +341,12 @@ export function OrganizeShell({
                           aria-hidden="true"
                         />
                       )}
-                      <span className={`${styles.count} ${styles.label}`}>
+                      <span
+                        className={`${styles.count} ${styles.label}`}
+                        data-badge={
+                          s.key === "estimate" && count !== "" ? "" : undefined
+                        }
+                      >
                         {count}
                       </span>
                       {count !== "" && <span className={styles.dot} />}
@@ -394,7 +404,7 @@ export function OrganizeShell({
                   </button>
                 </div>
               )}
-              {list && (
+              {(list || estimate) && (
                 <>
                   {screen === "projects" && (
                     <>
@@ -469,8 +479,18 @@ export function OrganizeShell({
                   {select("pri", "優先度", [
                     { v: "", l: "優先度: すべて" },
                     ...PRIORITY_OPTIONS.map((p) => ({ v: p, l: p })),
+                    ...(estimate ? [{ v: "none", l: "未設定" }] : []),
                   ])}
-                  {select("sort", "並び順", SORT_OPTIONS)}
+                  {estimate &&
+                    select("est", "見積", [
+                      { v: "", l: "見積: すべて" },
+                      { v: "none", l: "見積: 未設定" },
+                    ])}
+                  {select(
+                    "sort",
+                    "並び順",
+                    estimate ? ESTIMATE_SORT_OPTIONS : SORT_OPTIONS,
+                  )}
                   {hasFilter && (
                     <button
                       className={styles.clear}
@@ -538,7 +558,7 @@ export function OrganizeShell({
 
       <Toast toast={toast} />
 
-      {screen !== "holidays" && screen !== "aireview" && (
+      {screen !== "holidays" && screen !== "aireview" && !estimate && (
         <button
           className={styles.fab}
           onClick={onQuickAdd}
