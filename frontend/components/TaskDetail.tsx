@@ -95,11 +95,20 @@ const CLOSE_ICON = (
 /** PC幅のシートの既定幅(px) */
 const SHEET_DEFAULT_WIDTH = 420;
 
+/** AI登録の確認画面から開いたときに出す、未確認の案内と承認ボタン */
+export interface AiPending {
+  /** 登録からの経過(例: 3分前) */
+  registered: string;
+  busy: boolean;
+  onApprove: () => void;
+}
+
 export function TaskDetail({
   taskId,
   onClose,
   onSaved,
   onMakeHabit,
+  aiPending,
   variant = "sheet",
 }: {
   taskId: number;
@@ -108,6 +117,8 @@ export function TaskDetail({
   onSaved?: () => void;
   /** 渡すと、inbox のタスクに「習慣にする」を出す。保存を終えてから現在の内容で呼ぶ */
   onMakeHabit?: (src: HabitSource) => void;
+  /** 渡すと、先頭に「AIが登録したタスク · 未確認」の案内と承認ボタンを出す */
+  aiPending?: AiPending;
   /** sheet: 画面下から出るシート(モバイル)/ panel: 整理画面の右ペインに埋め込む */
   variant?: "sheet" | "panel";
 }) {
@@ -800,6 +811,50 @@ export function TaskDetail({
         {load.state === "ready" && (
           <>
             <div className={styles.body}>
+              {aiPending && (
+                <div className={styles.aiNote} role="note">
+                  <div className={styles.aiNoteHead}>
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth="1.6"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6L4.7 9.8l4.6-1.7z" />
+                      <path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+                    </svg>
+                    <div className={styles.aiNoteText}>
+                      <span>
+                        <b>AIが登録したタスク</b>
+                        <span className={styles.aiNoteSep} aria-hidden="true">
+                          ·
+                        </span>
+                        未確認
+                      </span>
+                      <span className={styles.aiNoteSub}>
+                        内容を確認・編集してから承認してください。承認すると通常のタスクとして扱われます。
+                      </span>
+                    </div>
+                  </div>
+                  <div className={styles.aiNoteAction}>
+                    <button
+                      className={styles.aiApprove}
+                      disabled={aiPending.busy}
+                      aria-busy={aiPending.busy}
+                      onClick={aiPending.onApprove}
+                    >
+                      {aiPending.busy ? "処理中…" : "承認"}
+                    </button>
+                    <span className={styles.aiNoteSub}>
+                      登録 {aiPending.registered}
+                    </span>
+                  </div>
+                </div>
+              )}
               {save === "error" && (
                 <div className={styles.alert} role="alert">
                   変更がまだ保存されていません。「再試行」で送り直せます。

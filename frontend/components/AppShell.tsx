@@ -68,7 +68,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           targetInInput: inInput,
         },
         pathname,
-        !!document.querySelector('[role="dialog"][aria-modal="true"]'),
+        !!document.querySelector(
+          '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]',
+        ),
       );
       if (!href) return;
       e.preventDefault();

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { AiReviewScreen } from "@/components/AiReviewScreen";
 import { AssignScreen } from "@/components/AssignScreen";
 import { CalendarScreen } from "@/components/CalendarScreen";
 import { HabitsScreen } from "@/components/HabitsScreen";
@@ -19,6 +20,7 @@ export default async function OrganizeScreenPage({
   const { screen } = await params;
   if (!isOrganizeScreen(screen)) notFound();
   if (screen === "inbox") return <InboxScreen />;
+  if (screen === "aireview") return <AiReviewScreen />;
   if (screen === "assign") return <AssignScreen />;
   if (screen === "projects") return <ProjectsScreen />;
   if (screen === "waiting" || screen === "someday")

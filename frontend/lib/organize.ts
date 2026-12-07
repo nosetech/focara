@@ -4,6 +4,7 @@ export const ORGANIZE_GROUPS = [
     label: "整理",
     screens: [
       { key: "inbox", label: "inbox" },
+      { key: "aireview", label: "AI登録の確認" },
       { key: "assign", label: "3枠割り当て" },
     ],
   },
@@ -34,6 +35,8 @@ export type OrganizeScreenKey =
 
 /** 折りたたみ中のナビに出すアイコン(デザインの NAVI。24px viewBox のパス) */
 export const ORGANIZE_ICONS: Record<OrganizeScreenKey, string> = {
+  aireview:
+    "M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6L4.7 9.8l4.6-1.7zM15.5 18l2 2 3.5-4",
   inbox:
     "M4 13h4.5l1.5 3h4l1.5-3H20M5.5 6h13L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z",
   assign: "M4 5h16M4 12h16M4 19h16M8 5v14",
@@ -78,6 +81,8 @@ export const hasDateNav = (key: OrganizeScreenKey) =>
 
 export interface OrganizeCounts {
   inbox: number;
+  /** AI登録の未確認件数 */
+  aireview: number;
   assign: number;
   waiting: number;
   someday: number;
@@ -90,11 +95,13 @@ export interface OrganizeCounts {
 export function countTasks(
   tasks: readonly { status: string; scheduled_date?: string | null }[],
   habits: readonly { active: boolean; ended?: boolean }[] = [],
+  aiUnreviewed = 0,
 ): OrganizeCounts {
   const n = (f: (t: (typeof tasks)[number]) => boolean) =>
     tasks.filter(f).length;
   return {
     inbox: n((t) => t.status === "inbox"),
+    aireview: aiUnreviewed,
     assign: n((t) => t.status === "next" && !t.scheduled_date),
     waiting: n((t) => t.status === "waiting"),
     someday: n((t) => t.status === "someday"),
@@ -135,6 +142,8 @@ export function screenSub(
   switch (key) {
     case "inbox":
       return counts ? `${counts.inbox}件 · 未整理` : "";
+    case "aireview":
+      return counts ? `未確認 ${counts.aireview}件` : "";
     case "assign":
       return counts ? `未割り当て ${counts.assign}件` : "";
     case "day":
