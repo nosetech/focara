@@ -58,6 +58,11 @@
     visibility 0.2s;
 }
 
+/* 項目が画面の高さに収まらないときは、潰さずにスクロールする */
+.nav > * {
+  flex-shrink: 0;
+}
+
 .nav[data-open] {
   transform: none;
   visibility: visible;
@@ -254,6 +259,22 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   flex: none;
+}
+
+/* 「見積・優先度」の未設定件数 */
+.count[data-badge] {
+  width: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-ink);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .main {

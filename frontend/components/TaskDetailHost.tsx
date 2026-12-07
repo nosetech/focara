@@ -3,7 +3,12 @@
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useOrganize } from "./OrganizeContext";
-import { TaskDetail, type AiPending, type HabitSource } from "./TaskDetail";
+import {
+  TaskDetail,
+  type AiPending,
+  type HabitSource,
+  type ListValues,
+} from "./TaskDetail";
 import styles from "./OrganizeShell.module.css";
 
 const DESKTOP_QUERY = "(min-width: 900px)";
@@ -35,6 +40,7 @@ export function TaskDetailHost({
   sheetOpen = true,
   onMakeHabit,
   aiPending,
+  listValues,
 }: {
   taskId: number | null;
   onClose: () => void;
@@ -47,6 +53,8 @@ export function TaskDetailHost({
   onMakeHabit?: (src: HabitSource) => void;
   /** 渡すと、詳細の先頭に「AIが登録したタスク(未確認)」の案内と承認ボタンを出す */
   aiPending?: AiPending;
+  /** 一覧側で行内編集する画面の現在値(詳細の表示を合わせる) */
+  listValues?: ListValues;
 }) {
   const { panelEl } = useOrganize();
   const desktop = useIsDesktop();
@@ -61,6 +69,7 @@ export function TaskDetailHost({
         onSaved={onSaved}
         onMakeHabit={onMakeHabit}
         aiPending={aiPending}
+        listValues={listValues}
       />
     ) : null;
 

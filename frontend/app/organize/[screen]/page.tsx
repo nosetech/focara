@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AiReviewScreen } from "@/components/AiReviewScreen";
 import { AssignScreen } from "@/components/AssignScreen";
 import { CalendarScreen } from "@/components/CalendarScreen";
+import { EstimatePriorityScreen } from "@/components/EstimatePriorityScreen";
 import { HabitsScreen } from "@/components/HabitsScreen";
 import { HolidaysScreen } from "@/components/HolidaysScreen";
 import { InboxScreen } from "@/components/InboxScreen";
@@ -21,6 +22,7 @@ export default async function OrganizeScreenPage({
   if (!isOrganizeScreen(screen)) notFound();
   if (screen === "inbox") return <InboxScreen />;
   if (screen === "aireview") return <AiReviewScreen />;
+  if (screen === "estimate") return <EstimatePriorityScreen />;
   if (screen === "assign") return <AssignScreen />;
   if (screen === "projects") return <ProjectsScreen />;
   if (screen === "waiting" || screen === "someday")
