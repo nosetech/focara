@@ -21,8 +21,24 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 | `create_task` | タスクを1件登録する。`source="ai"`・ステータス `inbox` で登録し、人が整理画面で仕分ける |
 | `create_tasks` | タスクを最大50件まとめて登録する。1件ずつ成否を返し、一部失敗しても残りは登録する |
 | `list_projects` | プロジェクトの ID・名前を返す(登録時の `project_id` 用) |
+| `search_tasks` | タスクを絞り込んで検索する(重複登録の確認にも使う) |
+| `get_task` | id からタスクの詳細(メモ全文を含む)を返す |
+| `update_task` | タスクを部分更新する(ステータス以外) |
+| `transition_task` | タスクのステータスを変える |
 
-その他のタスク操作のツールは順次追加します。
+**削除のツールは作りません**(誤操作の影響を抑えるため)。
+
+### タスクの検索・詳細・更新(`search_tasks` / `get_task` / `update_task` / `transition_task`)
+
+- `search_tasks`
+  - 入力(すべて任意・AND 結合): `keyword`(タイトル・メモの部分一致)、`status`、`project_id`、`scheduled_from` / `scheduled_to`(予定日の範囲。YYYY-MM-DD、両端を含む)、`source`(`user` / `ai`)、`limit`(既定 50、最大 200)。
+  - 出力: `tasks`(id・title・status・scheduled_date・time_slot・fixed_at・project_id・project_name・priority・estimate_minutes・source)、`count`、`truncated`(上限を超えて残りがあれば `true`)。メモなどの詳細は `get_task` で取得します。
+- `get_task`: 入力は `task_id`。出力は上記に加え、メモ全文・待ち条件・`habit_id`・`ai_reviewed_at`・`created_at` / `updated_at`。
+- `update_task`: タイトル・メモ・優先度・見積もり(分)・予定日・時間帯・予定時刻(開始・終了)・プロジェクトを部分更新します。指定した項目だけが変わり、未指定は変更されません。空(null)に戻したい項目は `clear_fields` に列挙します。同じ項目を更新と `clear_fields` の両方に指定するとエラーです。
+- `transition_task`: `done` / `cancelled` / `next` / `someday` / `waiting` へ変更します。`waiting` にする場合は `wait_condition` か `wait_until` のどちらかが必須で、`waiting` 以外では指定できません。許されない遷移は API のエラー(409 / 422)がそのまま返ります。
+- 人が作ったタスク(`source=user`)も AI は更新できます。`source` は変わらず、`updated_at` で更新を追えます。人の確認フローの対象は AI が**登録**したタスクに限ります。
+- 習慣から生成された子タスク(`habit_id` あり)は、タイトル・予定日の更新(`clear_fields` での消去を含む)を拒否します。習慣の定義側で管理するためです。メモなどその他の項目は更新できます。
+- 検索の絞り込みは `GET /api/tasks` のクエリパラメータ(`q` / `scheduled_from` / `scheduled_to` / `source` / `limit`)で行います(画面の既存の呼び出しには影響しません)。
 
 ### タスク登録(`create_task` / `create_tasks`)
 

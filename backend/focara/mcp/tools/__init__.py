@@ -17,11 +17,11 @@ from typing import Protocol
 from mcp.server.mcpserver import MCPServer
 
 from focara.mcp.api_client import FocaraApi
-from focara.mcp.tools import ping, tasks
+from focara.mcp.tools import ping, task_ops, tasks
 
 
 class ToolModule(Protocol):
     def register(self, server: MCPServer, api: FocaraApi) -> None: ...
 
 
-TOOL_MODULES: tuple[ToolModule, ...] = (ping, tasks)
+TOOL_MODULES: tuple[ToolModule, ...] = (ping, tasks, task_ops)
