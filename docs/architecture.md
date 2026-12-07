@@ -149,3 +149,20 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
 - 認証は設けない（`127.0.0.1` bind のローカル運用のため）。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
 - `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*`（またはサーバー名だけの `mcp__focara`）を使う。どちらの書式が効くかは、使う機能の実装時に対象の Claude Code のバージョンで確認する。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
 - ツール一覧・クライアント設定例・実装の構成は `docs/mcp.md` を参照する。
+
+### 4-4. AI登録タスクの確認フロー
+
+MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して承認する・取り消せるようにする。実装は `backend/focara/api/ai_registrations.py`。
+
+状態遷移:
+
+```
+登録(source=ai, ai_reviewed_at=NULL = 未確認)
+  ├─ 承認(POST /api/ai/registrations/review)→ 確認済み(ai_reviewed_at=現在時刻。一覧から消える)
+  └─ 取り消し(POST /api/ai/registrations/revert)→ タスクを削除
+```
+
+- 一覧 `GET /api/ai/registrations`(新しい順。`status` / `registered_from`(以上) / `registered_to`(未満) / `limit` で絞り込み。絞り込みに関係ない未確認の総数 `unreviewed_count` も返す)、件数 `GET /api/ai/registrations/count`(バッジ用)。
+- 承認・取り消しは `{task_ids: [...]}` を受け、項目ごとの結果を返す(一部が不正でも全体は失敗にしない)。承認は `ok` / `not_found`(存在しない・AI登録でない)/ `already_reviewed`、取り消しは `ok` / `not_found` / `not_revertable`(理由つき)。
+- 取り消せるのは、未確認の `source=ai` タスクで、登録後に着手・編集されていないものだけ。次は `not_revertable`: `source=user`、習慣の子、確認済み、`status` が `inbox` 以外、`updated_at` が `created_at` より1秒を超えて進んでいるもの(登録直後は両者が別々に採番されるため1秒の許容を持つ)。
+- タスク詳細で内容を編集しても、確認済みとはみなさない(承認は明示的な操作のみ)。編集したタスクは取り消せなくなる。
