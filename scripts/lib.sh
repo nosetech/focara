@@ -75,8 +75,9 @@ ensure_frontend_build() {
   fi
 }
 
-# frontend の `ps` 上のプロセス名。未設定なら既定名、空文字なら上書きしない。
-# (backend の BACKEND_PROCESS_NAME は backend 自身が環境変数から読む)
+# `ps` 上のプロセス名。未設定なら既定名、空文字なら上書きしない。
+# (起動スクリプトでは backend 自身が環境変数から読む。下は plist の生成と dev-instance.sh 用)
+backend_process_name() { echo "${BACKEND_PROCESS_NAME-focara-backend}"; }
 frontend_process_name() { echo "${FRONTEND_PROCESS_NAME-focara-frontend}"; }
 
 # プロセス名を設定するスクリプトを事前読み込みする NODE_OPTIONS(既存の値は残して追記する)

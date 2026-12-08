@@ -156,11 +156,11 @@ YAML
 
   # 運用と見分けられるよう、プロセス名の末尾に -dev を付ける(空文字の指定は変更しない)
   local bname fname
-  bname="${BACKEND_PROCESS_NAME-focara-backend}"
+  bname="$(backend_process_name)"
   fname="$(frontend_process_name)"
   [ -z "$bname" ] || bname="$bname-dev"
   local -a fenv=()
-  if [ -n "$fname" ]; then fenv=("PROCESS_TITLE=$fname-dev" "NODE_OPTIONS=$(frontend_node_options)"); fi
+  if [ -n "$fname" ]; then fenv=("PROCESS_TITLE=$fname" PROCESS_TITLE_SUFFIX=-dev "NODE_OPTIONS=$(frontend_node_options)"); fi
 
   # 運用 shell から継承した値を参照しないよう、必要なものだけ明示して渡す
   launch backend "$ROOT/backend" env -u LAN_IP -u TAILSCALE_IP FOCARA_CONFIG="$CONFIG" BACKEND_PROCESS_NAME="$bname" uv run python -m focara.main

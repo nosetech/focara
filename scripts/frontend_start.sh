@@ -21,6 +21,7 @@ if [ -z "$DEV_ORIGINS" ] && [ "$FRONTEND_PUBLIC" = 1 ]; then DEV_ORIGINS="$FRONT
 (
   cd "$ROOT/frontend"
   # ビルド(ensure_frontend_build)には渡さず、サーバーの起動にだけ渡す
+  unset PROCESS_TITLE_SUFFIX
   title="$(frontend_process_name)"
   if [ -n "$title" ]; then
     NODE_OPTIONS="$(frontend_node_options)"

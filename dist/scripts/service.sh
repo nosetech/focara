@@ -71,7 +71,7 @@ render_plist() {
     "LABEL=$(service_label "$svc")" "ROOT=$ROOT" "PATH=$path" "NODE=$(command -v node)" \
     "LOG_FILE=$LOG_DIR/$svc.log" "FRONTEND_HOST=$FRONTEND_HOST" "FRONTEND_PORT=$FRONTEND_PORT" \
     "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" \
-    "BACKEND_PROCESS_NAME=${BACKEND_PROCESS_NAME-focara-backend}" "PROCESS_TITLE=$(frontend_process_name)" <<'PY'
+    "BACKEND_PROCESS_NAME=$(backend_process_name)" "PROCESS_TITLE=$(frontend_process_name)" <<'PY'
 import sys
 from xml.sax.saxutils import escape
 

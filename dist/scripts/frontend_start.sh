@@ -29,6 +29,7 @@ mkdir -p "$LOG_DIR"
 # & はコマンド単体に掛ける(cd && ... のリストに掛けると $! が bash の PID になる)
 (
   cd "$ROOT/frontend"
+  unset PROCESS_TITLE_SUFFIX
   NODE_ENV=production PORT="$FRONTEND_PORT" HOSTNAME="$FRONTEND_HOST" \
     BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
     PROCESS_TITLE="$(frontend_process_name)" \
