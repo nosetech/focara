@@ -22,14 +22,17 @@ if [ -z "$DEV_ORIGINS" ] && [ "$FRONTEND_PUBLIC" = 1 ]; then DEV_ORIGINS="$FRONT
   cd "$ROOT/frontend"
   # ビルド(ensure_frontend_build)には渡さず、サーバーの起動にだけ渡す
   unset PROCESS_TITLE_SUFFIX
-  title="$(frontend_process_name)"
-  if [ -n "$title" ]; then
-    NODE_OPTIONS="$(frontend_node_options)"
-    export NODE_OPTIONS PROCESS_TITLE="$title"
-  fi
+  # PID ファイルにはサーバー自身の PID を書く。npm run は子プロセスとしてサーバーを起こし、
+  # npm は改名されないため、node で next を直接起動する(service.sh の plist と同じ方式)。
+  # プロセス名のスクリプトは NODE_OPTIONS ではなく引数で渡す(set_process_title.cjs 参照)。
+  # PROCESS_TITLE が空なら set_process_title.cjs は何もしない。
+  if [ "$MODE" = start ]; then export NODE_ENV=production; fi
   FRONTEND_ALLOWED_DEV_ORIGINS="$DEV_ORIGINS" FRONTEND_HOST="$FRONTEND_HOST" FRONTEND_PORT="$FRONTEND_PORT" \
     BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
-    nohup npm run "$MODE" >>"$LOG_DIR/frontend.log" 2>&1 &
+    PROCESS_TITLE="$(frontend_process_name)" \
+    nohup node --require "$ROOT/frontend/scripts/set_process_title.cjs" \
+      node_modules/next/dist/bin/next "$MODE" -H "$FRONTEND_HOST" -p "$FRONTEND_PORT" \
+      >>"$LOG_DIR/frontend.log" 2>&1 &
   echo $! >"$(pid_file frontend)"
 )
 
