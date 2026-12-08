@@ -45,6 +45,21 @@ PID ファイルとログは一括と共通なので、一括と個別を混在�
 
 設定は `config/config.yaml`(`config/config.yaml.example` をコピー)から読みます。ログと PID ファイルは `log.dir`(既定 `backend/logs/`)に出力します。
 
+### プロセス名(`ps` での見分け)
+
+`ps` に表示するプロセス名は環境変数で指定できます(macOS で確認。Linux での表示は未検証)。
+
+| プロセス | 環境変数 | 未指定の場合 | 空文字の場合 |
+| --- | --- | --- | --- |
+| backend | `BACKEND_PROCESS_NAME` | `focara-backend` | 変更しない(`python`) |
+| frontend | `FRONTEND_PROCESS_NAME` | `focara-frontend` | 変更しない(`next-server (v...)` / `node`) |
+
+- 例: `BACKEND_PROCESS_NAME=my-backend scripts/start.sh`。配布版は `.env` に書きます。常時起動では `install` / `restart` 時の値が使われます。
+- frontend の名前は 32 バイトを超える分を切り捨てます。
+- `scripts/dev-instance.sh` で起動した場合は、末尾に `-dev` が付きます。
+- backend の名前の変更には `setproctitle` が必要です(`uv sync` で入ります。無ければ警告を出して元の名前のまま起動します)。
+- 名前は見分けるためのものです。停止は停止スクリプトで行ってください(`pkill` / `killall` は使わない)。
+
 ## 常時起動(macOS / launchd)
 
 Mac へのログイン時に自動で起動し、落ちても自動で再起動させるには、launchd の LaunchAgent に登録します。
@@ -52,7 +67,7 @@ Mac へのログイン時に自動で起動し、落ちても自動で再起動�
 ```sh
 scripts/service.sh install    # 登録して起動(再実行で更新)
 scripts/service.sh status     # 状態
-scripts/service.sh restart    # config.yaml / LAN_IP / TAILSCALE_IP を読み直して再起動
+scripts/service.sh restart    # config.yaml / LAN_IP / TAILSCALE_IP / プロセス名を読み直して再起動
 scripts/service.sh stop       # 停止(次回ログイン時に再び起動)
 scripts/service.sh uninstall  # 登録解除(plist も削除)
 ```

@@ -3,10 +3,12 @@
 #   scripts/dev-instance.sh start|stop|status
 #   DEV_BACKEND_PORT / DEV_FRONTEND_PORT で明示指定できる(運用既定の 8800 / 3800 と使用中のポートは拒否)。
 # 設定・DB・ログ・PID記録はすべて worktree 直下の .dev-run/ に置く(運用の config.yaml・DBは参照しない)。
+# ps 上のプロセス名は BACKEND_PROCESS_NAME / FRONTEND_PROCESS_NAME(既定名)の末尾に -dev を付ける。
 # stop は .dev-run/ の記録と一致するプロセスグループだけを止める。名前・ポートからの検索 kill はしない。
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# ROOT とプロセス名の関数
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 RUN_DIR="$ROOT/.dev-run"
 CONFIG="$RUN_DIR/config.yaml"
 PROD_BACKEND_PORT=8800
@@ -40,8 +42,9 @@ verify() {
   [ "$cur" = "$pgid" ] || return 2
   [ "$pgid" = "$pid" ] || return 2
   [ "$pgid" != "$(ps -o pgid= -p $$ | tr -d ' ')" ] || return 2
-  # ps eww は環境変数をコマンド行の後ろに付けて表示する。npm はプロセス表示を書き換えて
-  # 環境が見えなくなるため、同じグループのいずれかのプロセスに目印があればよい
+  # ps eww は環境変数をコマンド行の後ろに付けて表示する。プロセス名を書き換えたプロセス
+  # (npm・node・backend)は環境が見えなくなるため、同じグループのいずれかのプロセスに
+  # 目印があればよい(グループ先頭の launch のラッパーは名前を変えないので残る)
   local m
   for m in $(ps -ax -o pid=,pgid= | awk -v g="$pgid" '$2 == g { print $1 }'); do
     ps eww -p "$m" 2>/dev/null | grep -qF -- " $MARK" && return 0
@@ -83,10 +86,11 @@ check_port() {
 
 # 新しいプロセスグループで起動し、PID/PGID を記録する。引数: サービス名 作業dir コマンド...
 # NODE_ENV は next dev を壊すので除外する。目印は環境変数で子孫にも引き継ぐ。
+# コマンドは exec せず子として起こし、名前を変えないラッパー(記録する PID = PGID)を残す。
 launch() {
   local svc=$1 dir=$2; shift 2
   (cd "$dir"; env -u NODE_ENV "$MARK" python3 -I -c \
-    'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "$@" \
+    'import os, subprocess, sys; os.setsid(); sys.exit(subprocess.call(sys.argv[1:]))' "$@" \
     >>"$RUN_DIR/$svc.log" 2>&1 </dev/null & echo $! >"$(rec "$svc" pid)")
   sleep 0.3
   ps -o pgid= -p "$(cat "$(rec "$svc" pid)")" | tr -d ' ' >"$(rec "$svc" pgid)"
@@ -150,10 +154,18 @@ log:
   dir: '$RUN_DIR'
 YAML
 
+  # 運用と見分けられるよう、プロセス名の末尾に -dev を付ける(空文字の指定は変更しない)
+  local bname fname
+  bname="$(backend_process_name)"
+  fname="$(frontend_process_name)"
+  [ -z "$bname" ] || bname="$bname-dev"
+  local -a fenv=()
+  if [ -n "$fname" ]; then fenv=("PROCESS_TITLE=$fname" PROCESS_TITLE_SUFFIX=-dev "NODE_OPTIONS=$(frontend_node_options)"); fi
+
   # 運用 shell から継承した値を参照しないよう、必要なものだけ明示して渡す
-  launch backend "$ROOT/backend" env -u LAN_IP -u TAILSCALE_IP FOCARA_CONFIG="$CONFIG" uv run python -m focara.main
+  launch backend "$ROOT/backend" env -u LAN_IP -u TAILSCALE_IP FOCARA_CONFIG="$CONFIG" BACKEND_PROCESS_NAME="$bname" uv run python -m focara.main
   launch frontend "$ROOT/frontend" env -u FOCARA_CONFIG -u LAN_IP -u TAILSCALE_IP -u FRONTEND_ALLOWED_DEV_ORIGINS FRONTEND_HOST=127.0.0.1 \
-    FRONTEND_PORT="$fport" BACKEND_URL="http://127.0.0.1:$bport" npm run dev
+    FRONTEND_PORT="$fport" BACKEND_URL="http://127.0.0.1:$bport" ${fenv[@]+"${fenv[@]}"} npm run dev
 
   local ok=1
   wait_http "http://127.0.0.1:$bport/api/health" 30 || { echo "警告: backend の /api/health が 200 を返しません" >&2; ok=0; }

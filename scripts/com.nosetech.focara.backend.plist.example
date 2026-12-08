@@ -20,7 +20,9 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>__PATH__</string>__EXTRA_ENV__
+    <string>__PATH__</string>
+    <key>BACKEND_PROCESS_NAME</key>
+    <string>__BACKEND_PROCESS_NAME__</string>__EXTRA_ENV__
   </dict>
   <key>RunAtLoad</key>
   <true/>

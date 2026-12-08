@@ -53,7 +53,7 @@ def _run(root: Path, home: Path, *args: str, env: dict[str, str] | None = None):
         "UV_CACHE_DIR": str(Path.home() / ".cache" / "uv"),
         **(env or {}),
     }
-    for key in ("LAN_IP", "TAILSCALE_IP"):
+    for key in ("LAN_IP", "TAILSCALE_IP", "BACKEND_PROCESS_NAME", "FRONTEND_PROCESS_NAME"):
         if not env or key not in env:
             full.pop(key, None)
     return subprocess.run(
@@ -78,7 +78,11 @@ def test_render_generates_valid_plists(tmp_path: Path):
     assert r.returncode == 0, r.stderr
     fe = _load(home, "frontend")
     assert fe["Label"] == "com.nosetech.focara.disttest.frontend"
-    assert fe["ProgramArguments"][1] == f"{root}/frontend/server.js"
+    assert fe["ProgramArguments"][1:] == [
+        "--require",
+        f"{root}/frontend/scripts/set_process_title.cjs",
+        f"{root}/frontend/server.js",
+    ]
     assert fe["WorkingDirectory"] == f"{root}/frontend"
     env = fe["EnvironmentVariables"]
     assert env["HOSTNAME"] == "192.168.1.10"  # .env の LAN_IP を読む
@@ -88,6 +92,20 @@ def test_render_generates_valid_plists(tmp_path: Path):
     be = _load(home, "backend")
     assert be["ProgramArguments"][0] == f"{root}/backend/.venv/bin/python"
     assert be["KeepAlive"] is True
+    assert env["PROCESS_TITLE"] == "focara-frontend"
+    assert be["EnvironmentVariables"]["BACKEND_PROCESS_NAME"] == "focara-backend"
+
+
+def test_render_process_names_from_env_file(tmp_path: Path):
+    root = _make_deploy(tmp_path / "focara")
+    home = tmp_path / "home"
+    (root / ".env").write_text(
+        "BACKEND_PROCESS_NAME=\nFRONTEND_PROCESS_NAME='a & b'\n", encoding="utf-8"
+    )
+    r = _run(root, home, "render")
+    assert r.returncode == 0, r.stderr
+    assert _load(home, "backend")["EnvironmentVariables"]["BACKEND_PROCESS_NAME"] == ""
+    assert _load(home, "frontend")["EnvironmentVariables"]["PROCESS_TITLE"] == "a & b"
 
 
 def test_render_defaults_to_localhost(tmp_path: Path):
