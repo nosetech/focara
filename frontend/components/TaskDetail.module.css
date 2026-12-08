@@ -117,6 +117,79 @@
   line-height: 1.7;
 }
 
+/* AI登録の未確認の案内(Focara TaskDetail.dc.html の aiPending) */
+.aiNote {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--sunk);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aiNoteHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.aiNoteHead svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.aiNoteText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.aiNoteText b {
+  font-weight: 700;
+}
+
+.aiNoteSep {
+  color: var(--ink3);
+  margin: 0 6px;
+}
+
+.aiNoteSub {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.aiNoteAction {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 23px;
+}
+
+.aiApprove {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aiApprove:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .titleRow {
   display: flex;
   align-items: flex-start;
@@ -216,6 +289,55 @@
   font-family: var(--font-mono), monospace;
 }
 
+.memoHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.memoTabs {
+  display: flex;
+  gap: 2px;
+  background: var(--sunk);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.memoTab {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+}
+
+.memoTab[data-on] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.memoPreview {
+  margin-top: 8px;
+  min-height: 146px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.memoEmpty {
+  color: var(--ink3);
+}
+
 .memo {
   margin-top: 8px;
   width: 100%;
@@ -303,6 +425,28 @@
 
 .slotNote {
   padding: 6px 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink3);
+}
+
+/* 曜日種別(Focara TaskDetail.dc.html の「曜日種別」行に合わせる) */
+.dayTypeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dayTypeRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dayTypeNote {
+  padding-left: 96px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--ink3);

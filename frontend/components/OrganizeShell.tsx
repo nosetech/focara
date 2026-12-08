@@ -64,6 +64,10 @@ const SORT_OPTIONS = [
   { v: "project", l: "プロジェクト順" },
 ];
 
+const ESTIMATE_SORT_OPTIONS = SORT_OPTIONS.map((o) =>
+  o.v === "est" ? { ...o, l: "見積順" } : o,
+);
+
 const TOAST_MS = 4000;
 const PANEL_DEFAULT_WIDTH = 400;
 
@@ -97,13 +101,18 @@ export function OrganizeShell({
   const [navOpen, setNavOpen] = useState(false);
   const side = useSidebarCollapse();
   const panelWidth = useDetailWidth(PANEL_DEFAULT_WIDTH);
-  const [date, setDate] = useState(() => new Date());
+  // 今日の日付はハイドレーション後に決める(静的生成したHTMLの日付とずれて不一致にならないように)
+  const [date, setDate] = useState<Date | null>(null);
+  useEffect(() => setDate(new Date()), []);
   const [counts, setCounts] = useState<OrganizeCounts | null>(null);
   const [projects, setProjects] = useState<OrganizeProject[]>([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [showCompleted, setShowCompleted] = useState(false);
   const [showEndedHabits, setShowEndedHabits] = useState(false);
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
+  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
+  const [actionEl, setActionEl] = useState<HTMLElement | null>(null);
+  const [subOverride, setSubOverride] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -116,10 +125,16 @@ export function OrganizeShell({
 
   const refreshCounts = useCallback(() => {
     Promise.all([
-      apiFetch<{ status: string; scheduled_date?: string | null }[]>("/tasks"),
+      apiFetch<Parameters<typeof countTasks>[0]>("/tasks"),
       apiFetch<{ active: boolean; ended: boolean }[]>("/habits"),
+      // バッジ用。取れなくても他の件数は出す
+      apiFetch<{ unreviewed_count: number }>("/ai/registrations/count")
+        .then((c) => c.unreviewed_count)
+        .catch(() => 0),
     ])
-      .then(([tasks, habits]) => setCounts(countTasks(tasks, habits)))
+      .then(([tasks, habits, aiUnreviewed]) =>
+        setCounts(countTasks(tasks, habits, aiUnreviewed)),
+      )
       .catch(() => {});
   }, []);
 
@@ -142,7 +157,8 @@ export function OrganizeShell({
   const hasFilter =
     JSON.stringify(activeFilters) !== JSON.stringify(DEFAULT_FILTERS);
   const list = isListScreen(screen);
-  const sub = screenSub(screen, counts, date, showEndedHabits);
+  const estimate = screen === "estimate";
+  const sub = subOverride ?? screenSub(screen, counts, date, showEndedHabits);
 
   const select = (
     key: keyof typeof filters,
@@ -168,7 +184,13 @@ export function OrganizeShell({
   );
 
   const countOf = (key: OrganizeScreenKey) => {
-    if (!counts || key === "projects" || key === "day" || key === "week")
+    if (
+      !counts ||
+      key === "projects" ||
+      key === "day" ||
+      key === "week" ||
+      key === "holidays"
+    )
       return "";
     return counts[key] || "";
   };
@@ -319,7 +341,12 @@ export function OrganizeShell({
                           aria-hidden="true"
                         />
                       )}
-                      <span className={`${styles.count} ${styles.label}`}>
+                      <span
+                        className={`${styles.count} ${styles.label}`}
+                        data-badge={
+                          s.key === "estimate" && count !== "" ? "" : undefined
+                        }
+                      >
                         {count}
                       </span>
                       {count !== "" && <span className={styles.dot} />}
@@ -345,24 +372,27 @@ export function OrganizeShell({
                 <h1 className={styles.title}>{current?.label ?? "整理"}</h1>
                 <span className={styles.sub}>{sub}</span>
               </div>
+              <div className={styles.titleAction} ref={setActionEl} />
             </div>
-            <div className={styles.toolbar}>
+            <div className={styles.toolbar} ref={setToolbarEl}>
               {hasDateNav(screen) && (
                 <div className={styles.dateNav}>
                   <button
                     className={styles.iconButton}
                     aria-label="前へ"
-                    onClick={() => setDate(addDays(date, -step))}
+                    disabled={!date}
+                    onClick={() => date && setDate(addDays(date, -step))}
                   >
                     {chevron("M15 6l-6 6 6 6")}
                   </button>
                   <span className={styles.dateLabel}>
-                    {dateNavLabel(screen, date)}
+                    {date ? dateNavLabel(screen, date) : ""}
                   </span>
                   <button
                     className={styles.iconButton}
                     aria-label="次へ"
-                    onClick={() => setDate(addDays(date, step))}
+                    disabled={!date}
+                    onClick={() => date && setDate(addDays(date, step))}
                   >
                     {chevron("M9 6l6 6-6 6")}
                   </button>
@@ -374,7 +404,7 @@ export function OrganizeShell({
                   </button>
                 </div>
               )}
-              {list && (
+              {(list || estimate) && (
                 <>
                   {screen === "projects" && (
                     <>
@@ -449,8 +479,18 @@ export function OrganizeShell({
                   {select("pri", "優先度", [
                     { v: "", l: "優先度: すべて" },
                     ...PRIORITY_OPTIONS.map((p) => ({ v: p, l: p })),
+                    ...(estimate ? [{ v: "none", l: "未設定" }] : []),
                   ])}
-                  {select("sort", "並び順", SORT_OPTIONS)}
+                  {estimate &&
+                    select("est", "見積", [
+                      { v: "", l: "見積: すべて" },
+                      { v: "none", l: "見積: 未設定" },
+                    ])}
+                  {select(
+                    "sort",
+                    "並び順",
+                    estimate ? ESTIMATE_SORT_OPTIONS : SORT_OPTIONS,
+                  )}
                   {hasFilter && (
                     <button
                       className={styles.clear}
@@ -476,6 +516,9 @@ export function OrganizeShell({
                 setShowEndedHabits,
                 endedHabitCount: counts?.endedHabits ?? 0,
                 panelEl,
+                toolbarEl,
+                actionEl,
+                setScreenSub: setSubOverride,
                 date,
                 setDate,
                 refreshCounts,
@@ -515,22 +558,24 @@ export function OrganizeShell({
 
       <Toast toast={toast} />
 
-      <button
-        className={styles.fab}
-        onClick={onQuickAdd}
-        aria-label="inboxに追加"
-      >
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
+      {screen !== "holidays" && screen !== "aireview" && !estimate && (
+        <button
+          className={styles.fab}
+          onClick={onQuickAdd}
+          aria-label="inboxに追加"
         >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

@@ -88,3 +88,21 @@ export async function fetchAppVersion(): Promise<string | null> {
     return null;
   }
 }
+
+/** 祝日CSVを取り込む。ファイルの中身をそのまま本文で送る(文字コードは backend で判別する)。 */
+export async function importHolidaysCsv<T>(file: Blob): Promise<T> {
+  const res = await fetch(buildUrl("/holidays/import"), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "text/csv" },
+    body: file,
+  });
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`, data);
+  return data as T;
+}

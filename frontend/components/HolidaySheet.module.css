@@ -1,0 +1,429 @@
+/* 休日の追加・編集 / 祝日 / 祝日CSVの取り込み(HolidaySheet.dc.html)。共通の枠は TaskDetail.module.css を使う */
+/* モバイルのシートの高さ(デザインの holSheetH) */
+[data-variant="sheet"] > .sheet {
+  height: 66%;
+}
+
+[data-variant="sheet"] > .sheet[data-mode="national"] {
+  height: 56%;
+}
+
+[data-variant="sheet"] > .sheet[data-mode="import"] {
+  height: 86%;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.body {
+  padding-top: 4px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.stackTight,
+.stackImport {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+.labelRow label {
+  font-size: 13px;
+}
+
+.input {
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 12px;
+  font-size: 15px;
+  font-family: inherit;
+}
+
+.input[data-invalid] {
+  border-color: var(--danger);
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.fieldError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+.fieldError svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.fieldNote {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.confirm {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.confirmTitle {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.confirmText {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.dangerSolid {
+  height: 48px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 14px;
+  background: var(--danger);
+  color: var(--on-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dangerSolid:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 祝日(読み取り専用) */
+.natHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.natDate {
+  font-family: var(--font-mono), monospace;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.natTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tagNational {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: var(--sunk);
+  font-size: 11px;
+  color: var(--ink2);
+  display: inline-flex;
+  align-items: center;
+}
+
+.lockNote {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--sunk);
+}
+
+.lockText {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.lockText svg {
+  flex: none;
+  margin-top: 4px;
+}
+
+.smallButton {
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.smallButton:hover {
+  border-color: var(--ink3);
+}
+
+/* 祝日CSVの取り込み */
+.importLead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.importText {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.source {
+  align-self: flex-start;
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  word-break: break-all;
+}
+
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 148px;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line);
+  background: var(--bg);
+  color: var(--ink2);
+  cursor: pointer;
+  text-align: center;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.drop[data-drag] {
+  border-color: var(--accent);
+  background: var(--sunk);
+}
+
+.drop:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.dropLabel {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.dropHint {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink2);
+}
+
+.file svg {
+  flex: none;
+}
+
+.fileName {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileSize {
+  flex: none;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+}
+
+.linkButton {
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--sunk);
+}
+
+.resultTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.resultTitle svg {
+  flex: none;
+  stroke: var(--accent);
+}
+
+.resultCounts {
+  font-size: 14px;
+}
+
+.dot {
+  color: var(--ink3);
+  margin: 0 6px;
+}
+
+.resultNotes {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.invalid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--danger);
+  background: var(--bg);
+}
+
+.invalidTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.invalidText {
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.errors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.errors li {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.errLine {
+  flex: none;
+  min-width: 44px;
+  font-family: var(--font-mono), monospace;
+  color: var(--ink);
+}
+
+.errMore {
+  font-size: 12px;
+  color: var(--ink2);
+}

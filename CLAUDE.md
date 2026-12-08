@@ -18,6 +18,8 @@ Focara(フォカラ)リポジトリでAIエージェントが従うガイドで�
 
 - `scripts/backend_start.sh` / `backend_stop.sh` / `frontend_start.sh` / `frontend_stop.sh`: 片方だけ起動・停止(いずれもバックグラウンド起動で即終了。PID・ログは `start.sh` / `stop.sh` と共通なので混在しても停止できる。個別停止は未起動だと失敗終了、`stop.sh` は常に成功)。`start.sh` / `stop.sh` はこれらを順に呼ぶ薄いラッパー
 
+- `ps` 上のプロセス名: `BACKEND_PROCESS_NAME` / `FRONTEND_PROCESS_NAME`(未指定は `focara-backend` / `focara-frontend`、空文字は変更しない。`dev-instance.sh` は末尾に `-dev`)。frontend は `frontend/scripts/set_process_title.cjs` を事前読み込みする。名前は見分け用で、停止は PID で行う。
+
 - `scripts/service.sh install|uninstall|start|stop|restart|status`: launchd の LaunchAgent による常時起動(運用用。詳細は `docs/service.md`)。登録は利用者のログイン項目を変更するため、人間の了承なしに実行しない。`start.sh` とは併用不可。配布版には standalone 起動用の `dist/scripts/service.sh` が含まれる。
 
 - `scripts/dev-instance.sh start|stop|status`: 動作確認用インスタンス(運用と分離。ポートは18000番台から自動採番、設定・DB・ログ・PID記録は `.dev-run/`)。画面・APIの動作確認はこれで行う。`pkill` / `killall` / ポート検索による kill はしない(運用や他worktreeのインスタンスを巻き込むため)。
@@ -27,6 +29,7 @@ backend(`backend/` で実行。uv + Python 3.11+):
 
 - `uv sync`: 依存関係のインストール
 - `uv run python -m focara.main`: 起動(`127.0.0.1`、ポートは `config/config.yaml` の `backend.port`、既定 8800)
+- `uv run python -m focara.mcp`: MCP サーバー(stdio。接続先は `mcp.backend_url`、クライアント設定例は `docs/mcp.md`)
 - `uv run ruff check . && uv run ruff format --check .`: lint
 - `uv run pytest`: テスト
 

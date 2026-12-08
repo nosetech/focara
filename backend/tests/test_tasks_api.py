@@ -200,3 +200,45 @@ def test_scheduled_date_can_be_cleared_by_patch(client):
     )
     assert res.status_code == 200
     assert res.json()["scheduled_date"] is None
+
+
+def test_day_type_defaults_to_unclassified(client):
+    body = client.post("/api/tasks", json={"title": "a"}).json()
+    assert body["day_type"] is None
+
+
+@pytest.mark.parametrize("day_type", ["weekday", "holiday"])
+def test_day_type_create_and_update(client, day_type):
+    tid = client.post("/api/tasks", json={"title": "a", "day_type": day_type}).json()["id"]
+    assert client.get(f"/api/tasks/{tid}").json()["day_type"] == day_type
+    other = "holiday" if day_type == "weekday" else "weekday"
+    res = client.patch(f"/api/tasks/{tid}", json={"day_type": other})
+    assert res.status_code == 200
+    assert res.json()["day_type"] == other
+    # null で未分類に戻せる
+    res = client.patch(f"/api/tasks/{tid}", json={"day_type": None})
+    assert res.json()["day_type"] is None
+    # 一覧にも含まれる
+    assert client.get("/api/tasks").json()[0]["day_type"] is None
+
+
+def test_day_type_rejects_unknown_value(client):
+    assert client.post("/api/tasks", json={"title": "a", "day_type": "weekend"}).status_code == 422
+    tid = client.post("/api/tasks", json={"title": "a"}).json()["id"]
+    assert client.patch(f"/api/tasks/{tid}", json={"day_type": "sunday"}).status_code == 422
+
+
+def test_source_defaults_to_user_and_accepts_ai(client):
+    body = client.post("/api/tasks", json={"title": "a"}).json()
+    assert (body["source"], body["ai_reviewed_at"]) == ("user", None)
+    body = client.post("/api/tasks", json={"title": "b", "source": "ai"}).json()
+    assert (body["source"], body["ai_reviewed_at"]) == ("ai", None)
+    assert client.get(f"/api/tasks/{body['id']}").json()["source"] == "ai"
+    assert client.post("/api/tasks", json={"title": "c", "source": "robot"}).status_code == 422
+
+
+def test_source_cannot_be_changed_by_update(client):
+    tid = client.post("/api/tasks", json={"title": "a", "source": "ai"}).json()["id"]
+    client.patch(f"/api/tasks/{tid}", json={"source": "user", "title": "b"})
+    body = client.get(f"/api/tasks/{tid}").json()
+    assert (body["title"], body["source"]) == ("b", "ai")

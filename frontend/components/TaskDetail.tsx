@@ -14,6 +14,7 @@ import { habitRuleText, slotName, type Habit } from "@/lib/habits";
 import { fixedBody, splitFixed, withDate, type FixedDraft } from "@/lib/fixed";
 import { PRIORITIES } from "@/lib/inbox";
 import { SLOTS, postponeBody, type TimeSlot } from "@/lib/run";
+import { DAY_TYPE_OPTIONS, type DayType } from "@/lib/assign";
 import {
   PROPERTY_TYPES,
   SAVE_LABEL,
@@ -31,6 +32,7 @@ import {
 } from "@/lib/taskDetail";
 import { formatDuration } from "@/lib/duration";
 import { DateInput } from "./DateInput";
+import { MarkdownView } from "./MarkdownView";
 import { DetailResizeHandle } from "./DetailResizeHandle";
 import { useDetailWidth } from "./useDetailWidth";
 import styles from "./TaskDetail.module.css";
@@ -52,6 +54,11 @@ interface TaskData {
   wait_condition: string | null;
   habit_id: number | null;
   occurrence_date: string | null;
+  day_type: DayType | null;
+  /** 登録元(user: 人 / ai: MCP 経由の AI)。AI 登録の確認フロー用で、現状の画面では使わない */
+  source?: "user" | "ai";
+  /** AI 登録タスクを人が確認した時刻(ISO)。null は未確認 */
+  ai_reviewed_at?: string | null;
 }
 
 interface ProjectOption {
@@ -88,11 +95,26 @@ const CLOSE_ICON = (
 /** PC幅のシートの既定幅(px) */
 const SHEET_DEFAULT_WIDTH = 420;
 
+/** AI登録の確認画面から開いたときに出す、未確認の案内と承認ボタン */
+export interface AiPending {
+  /** 登録からの経過(例: 3分前) */
+  registered: string;
+  busy: boolean;
+  onApprove: () => void;
+}
+
+export interface ListValues {
+  priority: number | null;
+  estimate_minutes: number | null;
+}
+
 export function TaskDetail({
   taskId,
   onClose,
   onSaved,
   onMakeHabit,
+  aiPending,
+  listValues,
   variant = "sheet",
 }: {
   taskId: number;
@@ -101,6 +123,10 @@ export function TaskDetail({
   onSaved?: () => void;
   /** 渡すと、inbox のタスクに「習慣にする」を出す。保存を終えてから現在の内容で呼ぶ */
   onMakeHabit?: (src: HabitSource) => void;
+  /** 渡すと、先頭に「AIが登録したタスク · 未確認」の案内と承認ボタンを出す */
+  aiPending?: AiPending;
+  /** 一覧側で行内編集する画面が渡す現在値。変わったら表示を合わせる */
+  listValues?: ListValues;
   /** sheet: 画面下から出るシート(モバイル)/ panel: 整理画面の右ペインに埋め込む */
   variant?: "sheet" | "panel";
 }) {
@@ -116,6 +142,7 @@ export function TaskDetail({
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [newProject, setNewProject] = useState<string | null>(null);
   const [slot, setSlot] = useState<TimeSlot | null>(null);
+  const [dayType, setDayType] = useState<DayType | null>(null);
   const [priority, setPriority] = useState<number | null>(null);
   const [estimate, setEstimate] = useState("");
   const estimateSaved = useRef("");
@@ -126,6 +153,8 @@ export function TaskDetail({
   const [occurrence, setOccurrence] = useState<string | null>(null);
   const [isChild, setIsChild] = useState(false);
   const [memo, setMemo] = useState("");
+  /** メモの表示タブ。読み込み時にメモがあればプレビュー、空なら編集で開く(デザイン準拠) */
+  const [memoTab, setMemoTab] = useState<"edit" | "prev">("edit");
   const [rows, setRows] = useState<PropertyDraft[]>([]);
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
@@ -193,12 +222,14 @@ export function TaskDetail({
       setProjectId(task.project_id);
       setProjects(projs);
       setSlot(task.time_slot);
+      setDayType(task.day_type);
       setPriority(task.priority);
       estimateSaved.current =
         task.estimate_minutes == null ? "" : String(task.estimate_minutes);
       setEstimate(estimateSaved.current);
       setCond(task.wait_condition ?? "");
       setMemo(task.memo ?? "");
+      setMemoTab(task.memo ? "prev" : "edit");
       setFixed(f);
       rowIds.current = new Map(props.map((p) => [`p${p.id}`, p.id]));
       const drafts = props.map(toDraft);
@@ -218,6 +249,20 @@ export function TaskDetail({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchAll();
   }, [fetchAll]);
+
+  const listPriority = listValues?.priority;
+  const listEstimate = listValues?.estimate_minutes;
+  const ready = load.state === "ready";
+  useEffect(() => {
+    if (!ready || listPriority === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPriority(listPriority);
+  }, [ready, listPriority]);
+  useEffect(() => {
+    if (!ready || listEstimate === undefined) return;
+    estimateSaved.current = listEstimate == null ? "" : String(listEstimate);
+    setEstimate(estimateSaved.current);
+  }, [ready, listEstimate]);
 
   /** 保存を1件実行する。同じ name の保存は失敗時に再試行用として最新のものだけ残す。 */
   const run = useCallback((name: string, fn: () => Promise<void>) => {
@@ -443,6 +488,12 @@ export function TaskDetail({
     const next = slot === key ? null : key;
     setSlot(next);
     void patchTask("slot", { time_slot: next });
+  };
+
+  const pickDayType = (next: DayType | null) => {
+    if (next === dayType) return;
+    setDayType(next);
+    void patchTask("dayType", { day_type: next });
   };
 
   const pickPriority = (value: number) => {
@@ -782,6 +833,50 @@ export function TaskDetail({
         {load.state === "ready" && (
           <>
             <div className={styles.body}>
+              {aiPending && (
+                <div className={styles.aiNote} role="note">
+                  <div className={styles.aiNoteHead}>
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth="1.6"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6L4.7 9.8l4.6-1.7z" />
+                      <path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+                    </svg>
+                    <div className={styles.aiNoteText}>
+                      <span>
+                        <b>AIが登録したタスク</b>
+                        <span className={styles.aiNoteSep} aria-hidden="true">
+                          ·
+                        </span>
+                        未確認
+                      </span>
+                      <span className={styles.aiNoteSub}>
+                        内容を確認・編集してから承認してください。承認すると通常のタスクとして扱われます。
+                      </span>
+                    </div>
+                  </div>
+                  <div className={styles.aiNoteAction}>
+                    <button
+                      className={styles.aiApprove}
+                      disabled={aiPending.busy}
+                      aria-busy={aiPending.busy}
+                      onClick={aiPending.onApprove}
+                    >
+                      {aiPending.busy ? "処理中…" : "承認"}
+                    </button>
+                    <span className={styles.aiNoteSub}>
+                      登録 {aiPending.registered}
+                    </span>
+                  </div>
+                </div>
+              )}
               {save === "error" && (
                 <div className={styles.alert} role="alert">
                   変更がまだ保存されていません。「再試行」で送り直せます。
@@ -1047,6 +1142,33 @@ export function TaskDetail({
                   </div>
                 )}
 
+                <div className={styles.dayTypeBlock}>
+                  <div className={styles.dayTypeRow}>
+                    <span className={styles.itemLabel} id="td-daytype">
+                      曜日種別
+                    </span>
+                    <div
+                      className={`${styles.seg} ${styles.grow}`}
+                      role="group"
+                      aria-labelledby="td-daytype"
+                    >
+                      {DAY_TYPE_OPTIONS.map((o) => (
+                        <button
+                          key={o.label}
+                          aria-pressed={dayType === o.value}
+                          data-on={dayType === o.value ? "" : undefined}
+                          onClick={() => pickDayType(o.value)}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <span className={styles.dayTypeNote}>
+                    3枠割り当ての候補を、選んだ日の平日・休日で絞り込みます
+                  </span>
+                </div>
+
                 {isChild && (
                   <div className={styles.occRow}>
                     <span className={styles.occNote}>
@@ -1185,17 +1307,79 @@ export function TaskDetail({
               </div>
 
               <div className={styles.labelRow}>
-                <span className={styles.label}>メモ</span>
-                <span className={styles.hint}>Markdown</span>
+                <span className={styles.label} id="td-memo-h">
+                  メモ
+                </span>
+                <div className={styles.memoHead}>
+                  <span className={styles.hint}>Markdown</span>
+                  <div
+                    className={styles.memoTabs}
+                    role="tablist"
+                    aria-labelledby="td-memo-h"
+                  >
+                    {(
+                      [
+                        ["edit", "編集"],
+                        ["prev", "プレビュー"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        id={`td-tab-${id}`}
+                        aria-selected={memoTab === id}
+                        aria-controls={`td-memo-${id}`}
+                        tabIndex={memoTab === id ? 0 : -1}
+                        className={styles.memoTab}
+                        data-on={memoTab === id ? "" : undefined}
+                        onClick={() => setMemoTab(id)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight")
+                            return;
+                          e.preventDefault();
+                          const next = id === "edit" ? "prev" : "edit";
+                          setMemoTab(next);
+                          document.getElementById(`td-tab-${next}`)?.focus();
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <textarea
-                className={styles.memo}
-                value={memo}
-                rows={5}
-                placeholder="経緯、手順、リンクなど"
-                onChange={(e) => onMemo(e.target.value)}
-                onBlur={flushMemo}
-              />
+              {memoTab === "edit" ? (
+                <div
+                  id="td-memo-edit"
+                  role="tabpanel"
+                  aria-labelledby="td-tab-edit"
+                >
+                  <textarea
+                    className={styles.memo}
+                    value={memo}
+                    rows={5}
+                    placeholder="経緯、手順、リンクなど"
+                    onChange={(e) => onMemo(e.target.value)}
+                    onBlur={flushMemo}
+                  />
+                </div>
+              ) : (
+                <div
+                  id="td-memo-prev"
+                  role="tabpanel"
+                  aria-labelledby="td-tab-prev"
+                  className={styles.memoPreview}
+                  title="ダブルクリックで編集"
+                  onDoubleClick={() => setMemoTab("edit")}
+                >
+                  {memo.trim() === "" ? (
+                    <span className={styles.memoEmpty}>メモなし</span>
+                  ) : (
+                    <MarkdownView source={memo} />
+                  )}
+                </div>
+              )}
 
               <div className={styles.label} style={{ marginTop: 20 }}>
                 カスタムプロパティ

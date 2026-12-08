@@ -13,6 +13,8 @@ export interface OrganizeFilters {
   project: string;
   pri: string;
   sort: string;
+  /** 見積の絞り込み("none" = 未設定)。「見積・優先度」画面だけで使う */
+  est: string;
 }
 
 export const DEFAULT_FILTERS: OrganizeFilters = {
@@ -20,6 +22,7 @@ export const DEFAULT_FILTERS: OrganizeFilters = {
   project: "",
   pri: "",
   sort: "default",
+  est: "",
 };
 
 /** 優先度は数値が小さいほど高い(1=高 / 2=中 / 3=低)。未設定は null。 */
@@ -53,12 +56,17 @@ export function formatAdded(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-/** ステータスの絞り込みが有効なのはプロジェクト画面だけ。他の画面はステータス単位で取得済み。 */
+/**
+ * 画面で有効な絞り込みにする。ステータスはプロジェクト画面だけ(他の画面はステータス単位で取得済み)、
+ * 「未設定」(優先度・見積)は「見積・優先度」画面だけ。
+ */
 export function effectiveFilters(
   screen: string,
   f: OrganizeFilters,
 ): OrganizeFilters {
-  return screen === "projects" ? f : { ...f, status: "" };
+  const out = screen === "projects" ? f : { ...f, status: "" };
+  if (screen === "estimate") return out;
+  return { ...out, est: "", pri: out.pri === "none" ? "" : out.pri };
 }
 
 /** 絞り込みと並び替え。並び替えは安定(同値は追加順のまま)。 */
@@ -74,7 +82,11 @@ export function filterInbox<T extends InboxTask>(
         (f.project === "none"
           ? t.project_id === null
           : String(t.project_id) === f.project)) &&
-      (!f.pri || priorityLabel(t.priority) === f.pri),
+      (!f.pri ||
+        (f.pri === "none"
+          ? t.priority === null
+          : priorityLabel(t.priority) === f.pri)) &&
+      (!f.est || !t.estimate_minutes),
   );
   const rank = (t: T) => t.priority ?? Infinity;
   if (f.sort === "pri") l.sort((a, b) => rank(a) - rank(b));

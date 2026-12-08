@@ -23,7 +23,7 @@
 
 - 利用者は1名で、データ量はタスク・日記ログ程度（年間数千〜数万行）。SQLite で性能上の問題はない。
 - サーバプロセスが不要で、ローカルPC・launchd 運用と相性が良い。DBファイル単体のコピーでバックアップでき、バージョン別のDB分離（3章）も容易。
-- 書き込みはAPIと将来のAIジョブ・MCPサーバーの複数プロセスから並行しうるため、WALモードと `busy_timeout` を有効にする。
+- 書き込みはAPIと将来のAIジョブなど複数の経路から並行しうるため、WALモードと `busy_timeout` を有効にする（MCPサーバーはDBに直接アクセスせず API を呼ぶ。4-3）。
 - スキーマ変更は Alembic で管理する。SQLite の `ALTER TABLE` 制約には batch mode（`render_as_batch=True`）で対応する。
 - 将来 PostgreSQL 等へ移す場合に備え、SQLAlchemy を介して SQLite 固有機能への依存を最小限にする。
 
@@ -73,6 +73,7 @@
 | 待ち受けアドレス | 既定は `127.0.0.1`。LAN/Tailscale公開は設定で有効化し、適用するのは frontend のみ |
 | launchdジョブ名 | `com.nosetech.focara.<instance>.<job>`（`<job>` は `backend` / `frontend` など）。`instance` は設定ファイルで指定する |
 | ログ | 展開先配下の `logs/` に出力する |
+| MCPサーバーの接続先 | `mcp.backend_url` で指定する。未指定なら `http://127.0.0.1:<backend.port>` で、同じ展開先の backend を呼ぶ |
 | 1日の終了時刻 | `ui.day_end_hour`（0〜23、既定 22）で指定する。この時刻以降、未完了が残っていると実行画面が「1日の予定を終えた」画面に切り替わる。frontend は `GET /api/config` で取得する |
 
 - 設定は YAML ファイル（`config/config.yaml.example` をコミット、実ファイル `config.yaml` は `.gitignore`）で行い、反映はアプリの再起動とする。
@@ -123,9 +124,45 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
   - **出力**: `--output-format stream-json --verbose` の最終 `result` イベントを結果とする。
   - **セッション**: 既定は毎回新規セッション（`--session-id`）。分析など文脈を継続したい用途（スキル実行）のみ、呼び出し側が session_id を保持して `--resume` で再開する。
   - **作業ディレクトリ**: タスク管理用途ではコードリポジトリを触らないため、専用の作業ディレクトリ（設定 `ai.workdir`）を `cwd` に指定する。スキル・プロンプトはここに置く。
-  - **権限**: 非対話のため権限確認ができない。producer-desk のように `--dangerously-skip-permissions` を常用せず、利用するツールを `--allowedTools` で最小限に限定することを基本とする。MCPサーバー（Phase 5）経由のタスク登録に必要なツールのみ許可する。
+  - **権限**: 非対話のため権限確認ができない。producer-desk のように `--dangerously-skip-permissions` を常用せず、利用するツールを `--allowedTools` で最小限に限定することを基本とする。MCPサーバー（Phase 5）経由のタスク登録に必要なツールのみ許可する（MCPツールの指定方法は 4-3）。
   - **ログ**: 実行ごとにログファイルを `logs/ai/` に出力し、保持日数を設定で変更できるようにする。
-- 実行はAPIリクエスト内で完結させず、`ai_jobs` 相当のジョブとして記録し、状態（pending / running / succeeded / failed）と結果・エラーを残す。結果はジョブから取得する。
+- **実装**(`backend/focara/ai/`): `AIProvider.run(AIRequest) -> AIResult`。`AIRequest` はプロンプト・許可ツール(`allowed_tools`)・継続する `session_id`(省略時は新規)・追加のシステムプロンプトを持つ。プロンプトは引数でなく標準入力で渡す。失敗は種別の分かる例外(`AIRateLimitError`(429等) / `AIExecutionError`(`is_error`・異常終了・結果なし) / `AITimeoutError` / `AICommandNotFoundError`、いずれも `AIError` のサブクラスでログのパスを持つ)で返す。
+  - 設定: `ai.workdir`(既定 `data/ai`) / `ai.claude_command`(既定 `claude`) / `ai.timeout_seconds`(既定600) / `ai.log_retention_days`(既定30)。ログは `log.dir` 配下の `ai/<timestamp>.log`。
+  - 子プロセスには `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_BASE_URL`(APIキー課金・接続先の差し替えを防ぐ)、`CLAUDECODE` 等(入れ子判定)、`FOCARA_CONFIG` を渡さない。タイムアウト時はプロセスグループごと停止する。
+- 実行はAPIリクエスト内で完結させず、`ai_jobs` 相当のジョブとして記録し、状態（pending / running / succeeded / failed。実行前にキャンセルしたものは cancelled）と結果・エラーを残す。結果はジョブから取得する。
+  - **実装**(`backend/focara/ai/jobs.py`): 用途(`kind`)ごとに `register_handler(kind, handler)` でハンドラ(`(AIProvider, params) -> result`)を登録し、用途別の機能が `enqueue(session, kind, params)` で `pending` のジョブを積む(汎用の登録APIは公開しない)。`lifespan` の常駐ループ(`JobRunner.run_forever`)が古い順に取り出して `running` にし、`asyncio.to_thread` で実行して `succeeded`(`result`)/ `failed`(`error`)と実行ログのパス(`log_path`)を保存する。失敗は自動リトライしない。
+  - ハンドラの結果は dict か None(APIで返せる JSON)に限り、それ以外は `failed` にする。ハンドラの登録は用途別モジュールの import 時に行い、ワーカーの開始前に済ませる。
+  - 起動時に `running` のまま残っているジョブ(前回の異常終了)は `failed`(中断)にする。バックエンドの停止時も、実行中のジョブを `failed`(中断)にしてから `AIProvider.terminate()` で `claude` の子プロセスを止める(別プロセスグループのため、止めないと停止後も利用枠を消費し続ける)。
+  - 結果の保存に失敗(DBロック等)したら再試行し、それでも保存できなければ `failed`(結果を保存できませんでした)にする。
+  - API: `GET /api/ai/jobs`(新しい順。`status` / `kind` / `limit` で絞り込み)、`GET /api/ai/jobs/{id}`、`POST /api/ai/jobs/{id}/cancel`(`pending` のみ。`cancelled` にする。それ以外は409)。
+- **いつやるかの提案**(`backend/focara/ai/schedule_suggestion.py`、kind `schedule_suggestion`): `POST /api/ai/suggestions/schedule`(任意で `task_ids` / `days`)で、対象タスク・期間内の割り当て状況・曜日種別などを DB から集めてジョブの `params` に保存し、`job_id` を返す(202)。ハンドラは DB を触らず、`params` をプロンプト(`backend/focara/ai/prompts/schedule_suggestion.md`)に埋め込み、ツールを許可せずに実行する。出力の JSON(`suggestions[]`: `task_id` / `scheduled_date` / `time_slot` / `reason`)を検証し、不正な項目は除外して `warnings` に残す。この時点ではタスクを変更しない。ジョブは待たされることがあるため、今日・割り当てられる最初の枠(`ui.day_end_hour` を過ぎたら今日は終わり)は実行時点の値で判定する。予定時刻から決まる日付・枠が期間外か過ぎているタスクは対象にしない。
+  - 反映は `POST /api/ai/suggestions/schedule/{job_id}/apply`(`items[]`: `task_id` / `scheduled_date` / `time_slot`)。ジョブが `succeeded` でなければ409。項目ごとに既存のタスク更新ロジック(`PATCH /api/tasks/{id}` と同じ)で反映し、成否(失敗は404 / 409 / 422 / 500 相当と理由)を返す。予定時刻があるタスクは、日付が予定時刻の日付と異なれば422。一部が失敗しても他は反映する。反映済みの項目はジョブの `result.applied` に、タスクの更新と同じトランザクションで記録し、二重反映は409にする。反映はプロセス内のロックで直列化する。
 - Claude Code の利用上限はアプリ側で設けない。上限到達（429等）や異常終了は、ジョブを `failed` にしてエラー内容を返す。
-- 同時実行数は設定で制限する（既定1）。サブスクリプションの利用枠を意図せず消費しないようにするため。
+- 同時実行数は設定 `ai.max_concurrency`(既定1、1〜16)で制限する。超えた分は `pending` のまま待つ。サブスクリプションの利用枠を意図せず消費しないようにするため。
 - フェーズ計画上、AI基盤の実装は Phase 4 で行う。MVP（Phase 0〜3）では `AIProvider` のインターフェース定義の要否も含め、実装しない。
+
+### 4-3. MCPサーバー
+
+- `backend/focara/mcp/`。MCPクライアント（Claude Desktop / Claude Code / Codex など）がローカルPC上でサブプロセスとして起動する stdio サーバーで、`uv run python -m focara.mcp` で起動する。
+- focara の REST API（`/api/*`）を呼ぶ薄いプロセスとし、DBへは直接アクセスしない（ビジネスルールを API 側に一本化する）。接続先は設定 `mcp.backend_url`（3章）。
+- API のエラー（4xx/5xx）・接続失敗は、AI が読んで直せるメッセージ（検証エラーの項目ごとの内容・対処方法）を持つツールのエラー結果として返す。
+- 認証は設けない（`127.0.0.1` bind のローカル運用のため）。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
+- `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*`（またはサーバー名だけの `mcp__focara`）を使う。どちらの書式が効くかは、使う機能の実装時に対象の Claude Code のバージョンで確認する。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
+- ツール一覧・クライアント設定例・実装の構成は `docs/mcp.md` を参照する。
+
+### 4-4. AI登録タスクの確認フロー
+
+MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して承認する・取り消せるようにする。実装は `backend/focara/api/ai_registrations.py`。
+
+状態遷移:
+
+```
+登録(source=ai, ai_reviewed_at=NULL = 未確認)
+  ├─ 承認(POST /api/ai/registrations/review)→ 確認済み(ai_reviewed_at=現在時刻。一覧から消える)
+  └─ 取り消し(POST /api/ai/registrations/revert)→ タスクを削除
+```
+
+- 一覧 `GET /api/ai/registrations`(新しい順。`status` / `registered_from`(以上) / `registered_to`(未満) / `limit` で絞り込み。絞り込みに関係ない未確認の総数 `unreviewed_count` も返す)、件数 `GET /api/ai/registrations/count`(バッジ用)。
+- 承認・取り消しは `{task_ids: [...]}` を受け、項目ごとの結果を返す(一部が不正でも全体は失敗にしない)。承認は `ok` / `not_found`(存在しない・AI登録でない)/ `already_reviewed`、取り消しは `ok` / `not_found` / `not_revertable`(理由つき)。
+- 取り消せるのは、未確認の `source=ai` タスクで、登録後に着手・編集されていないものだけ。次は `not_revertable`: `source=user`、習慣の子、確認済み、`status` が `inbox` 以外、`updated_at` が `created_at` より1秒を超えて進んでいるもの(登録直後は両者が別々に採番されるため1秒の許容を持つ)。
+- タスク詳細で内容を編集しても、確認済みとはみなさない(承認は明示的な操作のみ)。編集したタスクは取り消せなくなる。

@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -46,6 +47,28 @@ class HabitConfig:
 
 
 @dataclass(frozen=True)
+class AiConfig:
+    # claude -p を実行する作業ディレクトリ(cwd)。スキル・プロンプトを置く。
+    # backend/ 基準の相対パス可。
+    workdir: str = "data/ai"
+    # Claude Code CLI のコマンド(PATH 上の名前か絶対パス)。
+    claude_command: str = "claude"
+    # 1回の実行の上限秒数。超えたら子プロセスを停止してタイムアウトにする。
+    timeout_seconds: int = 600
+    # logs/ai/ の実行ログを保持する日数。
+    log_retention_days: int = 30
+    # AI ジョブの同時実行数。超えた分は pending のまま待つ(利用枠を意図せず消費しないため)。
+    max_concurrency: int = 1
+
+
+@dataclass(frozen=True)
+class McpConfig:
+    # MCP サーバー(python -m focara.mcp)が呼ぶ focara API の接続先。
+    # None(未指定)なら http://127.0.0.1:<backend.port> を使う(Config.mcp_backend_url)。
+    backend_url: str | None = None
+
+
+@dataclass(frozen=True)
 class Config:
     instance: str = "default"
     backend: BackendConfig = field(default_factory=BackendConfig)
@@ -54,6 +77,13 @@ class Config:
     log: LogConfig = field(default_factory=LogConfig)
     ui: UiConfig = field(default_factory=UiConfig)
     habit: HabitConfig = field(default_factory=HabitConfig)
+    ai: AiConfig = field(default_factory=AiConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
+
+    @property
+    def mcp_backend_url(self) -> str:
+        """MCP サーバーが呼ぶ API の接続先(末尾の / なし)。"""
+        return self.mcp.backend_url or f"http://{BACKEND_HOST}:{self.backend.port}"
 
 
 _FRONTEND_HOST_REMOVED = (
@@ -100,10 +130,34 @@ def _ahead_days(value: Any, name: str) -> int:
     return value
 
 
+def _int_range(value: Any, name: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ConfigError(f"{name} は {low}〜{high} の整数で指定してください: {value!r}")
+    return value
+
+
 def _string(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{name} は空でない文字列で指定してください: {value!r}")
     return value
+
+
+def _http_url(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
+    text = value.strip()
+    try:
+        parts = urlsplit(text)
+        port = parts.port  # ポート番号が数値でない・範囲外なら ValueError
+    except ValueError as e:
+        raise ConfigError(f"{name} の URL が不正です: {value!r}") from e
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ConfigError(f"{name} は http(s):// で始まる URL で指定してください: {value!r}")
+    if port == 0 or any(c.isspace() for c in text):
+        raise ConfigError(f"{name} の URL が不正です: {value!r}")
+    if "?" in text or "#" in text or "@" in parts.netloc:
+        raise ConfigError(f"{name} にクエリ・フラグメント・認証情報は指定できません: {value!r}")
+    return text.rstrip("/")
 
 
 def parse_config(raw: Any) -> Config:
@@ -112,7 +166,17 @@ def parse_config(raw: Any) -> Config:
         raw = {}
     if not isinstance(raw, dict):
         raise ConfigError("設定ファイルのトップレベルはマッピングで指定してください")
-    unknown = set(raw) - {"instance", "backend", "frontend", "db", "log", "ui", "habit"}
+    unknown = set(raw) - {
+        "instance",
+        "backend",
+        "frontend",
+        "db",
+        "log",
+        "ui",
+        "habit",
+        "ai",
+        "mcp",
+    }
     if unknown:
         raise ConfigError(f"未知の項目があります: {', '.join(sorted(map(str, unknown)))}")
 
@@ -123,6 +187,14 @@ def parse_config(raw: Any) -> Config:
     log = _section(raw, "log", {"dir"})
     ui = _section(raw, "ui", {"day_end_hour"})
     habit = _section(raw, "habit", {"generate_ahead_days"})
+    ai = _section(
+        raw,
+        "ai",
+        {"workdir", "claude_command", "timeout_seconds", "log_retention_days", "max_concurrency"},
+    )
+
+    mcp = _section(raw, "mcp", {"backend_url"})
+    mcp_backend_url = mcp.get("backend_url")
 
     cfg = Config(
         instance=_string(raw.get("instance", d.instance), "instance"),
@@ -140,6 +212,29 @@ def parse_config(raw: Any) -> Config:
                 habit.get("generate_ahead_days", d.habit.generate_ahead_days),
                 "habit.generate_ahead_days",
             )
+        ),
+        ai=AiConfig(
+            workdir=_string(ai.get("workdir", d.ai.workdir), "ai.workdir"),
+            claude_command=_string(
+                ai.get("claude_command", d.ai.claude_command), "ai.claude_command"
+            ),
+            timeout_seconds=_int_range(
+                ai.get("timeout_seconds", d.ai.timeout_seconds), "ai.timeout_seconds", 1, 86400
+            ),
+            log_retention_days=_int_range(
+                ai.get("log_retention_days", d.ai.log_retention_days),
+                "ai.log_retention_days",
+                1,
+                3650,
+            ),
+            max_concurrency=_int_range(
+                ai.get("max_concurrency", d.ai.max_concurrency), "ai.max_concurrency", 1, 16
+            ),
+        ),
+        mcp=McpConfig(
+            backend_url=None
+            if mcp_backend_url is None
+            else _http_url(mcp_backend_url, "mcp.backend_url")
         ),
     )
     if cfg.backend.port == cfg.frontend.port:

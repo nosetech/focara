@@ -5,8 +5,9 @@
 #   uninstall : 停止して登録を解除し、plist を削除する
 #   start     : 登録済みサービスを起動する
 #   stop      : 停止する(plist は残るため、次回ログイン時に再び起動する。恒久的に止めるなら uninstall)
-#   restart   : 設定(config.yaml / LAN_IP / TAILSCALE_IP)を読み直して plist を再生成し、再起動する
+#   restart   : 設定(config.yaml / LAN_IP / TAILSCALE_IP / プロセス名)を読み直して plist を再生成し、再起動する
 # frontend の bind 先は install / restart 時の LAN_IP / TAILSCALE_IP(どちらか一方)で決まる。
+# ps 上のプロセス名も install / restart 時の BACKEND_PROCESS_NAME / FRONTEND_PROCESS_NAME で決まる。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -65,7 +66,8 @@ render_plist() {
   python3 -I - "$ROOT/scripts/com.nosetech.focara.$svc.plist.example" "$(plist_path "$svc")" \
     "LABEL=$(service_label "$svc")" "ROOT=$ROOT" "PATH=$path" "NODE=$(command -v node)" \
     "LOG_FILE=$LOG_DIR/$svc.log" "FRONTEND_HOST=$FRONTEND_HOST" "FRONTEND_PORT=$FRONTEND_PORT" \
-    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" <<'PY'
+    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" \
+    "BACKEND_PROCESS_NAME=$(backend_process_name)" "PROCESS_TITLE=$(frontend_process_name)" <<'PY'
 import sys
 from xml.sax.saxutils import escape
 

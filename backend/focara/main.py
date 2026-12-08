@@ -7,9 +7,14 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from focara.ai.jobs import JobRunner
+from focara.api.ai_jobs import router as ai_jobs_router
+from focara.api.ai_registrations import router as ai_registrations_router
+from focara.api.ai_suggestions import router as ai_suggestions_router
 from focara.api.config import router as config_router
-from focara.api.deps import get_config, get_engine
+from focara.api.deps import get_ai_provider, get_config, get_engine
 from focara.api.habits import router as habits_router
+from focara.api.holidays import router as holidays_router
 from focara.api.logs import router as logs_router
 from focara.api.projects import router as projects_router
 from focara.api.properties import router as properties_router
@@ -18,6 +23,7 @@ from focara.api.tasks import router as tasks_router
 from focara.config import BACKEND_HOST, load_config
 from focara.db import create_db_engine, upgrade_db
 from focara.habit_generator import auto_cancel_overdue, carry_over_overdue, generate_all
+from focara.process_title import apply_process_name
 from focara.task_status import release_due_waiting
 
 RELEASE_INTERVAL_SECONDS = 60
@@ -63,9 +69,26 @@ async def _habit_loop() -> None:
         await asyncio.sleep(HABIT_CHECK_INTERVAL_SECONDS)
 
 
+def _override(dep):
+    return app.dependency_overrides.get(dep, dep)
+
+
+def _job_runner() -> JobRunner:
+    return JobRunner(
+        engine_factory=lambda: _override(get_engine)(),
+        provider_factory=lambda: _override(get_ai_provider)(),
+        max_concurrency=_override(get_config)().ai.max_concurrency,
+    )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    tasks = [asyncio.create_task(_release_loop()), asyncio.create_task(_habit_loop())]
+    tasks = [
+        asyncio.create_task(_release_loop()),
+        asyncio.create_task(_habit_loop()),
+        # 起動時に中断ジョブを回収し、AI ジョブを上限の範囲で実行し続ける
+        asyncio.create_task(_job_runner().run_forever()),
+    ]
     try:
         yield
     finally:
@@ -81,6 +104,10 @@ app.include_router(schedule_router)
 app.include_router(properties_router)
 app.include_router(logs_router)
 app.include_router(habits_router)
+app.include_router(ai_jobs_router)
+app.include_router(ai_suggestions_router)
+app.include_router(ai_registrations_router)
+app.include_router(holidays_router)
 
 
 @app.get("/api/health")
@@ -89,6 +116,7 @@ def health() -> dict[str, str]:
 
 
 def run() -> None:
+    apply_process_name()
     # 常に 127.0.0.1 に bind する。公開は frontend 側のみで行う。
     cfg = load_config()  # 不正な設定は ConfigError で起動時に失敗する
     engine = create_db_engine(cfg.db.path)  # DBファイルが無ければ作成する

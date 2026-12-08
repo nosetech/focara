@@ -2,6 +2,7 @@
 # frontend をバックグラウンドで起動する。
 #   FOCARA_FRONTEND_MODE=start(既定。未ビルドなら build する) | dev
 # bind 先は LAN_IP / TAILSCALE_IP(どちらか一方)で指定する。未指定なら 127.0.0.1。
+# ps 上のプロセス名は FRONTEND_PROCESS_NAME(既定 focara-frontend。空文字なら変更しない)。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_config
@@ -19,9 +20,19 @@ if [ -z "$DEV_ORIGINS" ] && [ "$FRONTEND_PUBLIC" = 1 ]; then DEV_ORIGINS="$FRONT
 # & はコマンド単体に掛ける(cd && ... のリストに掛けると $! が bash の PID になる)
 (
   cd "$ROOT/frontend"
+  # ビルド(ensure_frontend_build)には渡さず、サーバーの起動にだけ渡す
+  unset PROCESS_TITLE_SUFFIX
+  # PID ファイルにはサーバー自身の PID を書く。npm run は子プロセスとしてサーバーを起こし、
+  # npm は改名されないため、node で next を直接起動する(service.sh の plist と同じ方式)。
+  # プロセス名のスクリプトは NODE_OPTIONS ではなく引数で渡す(set_process_title.cjs 参照)。
+  # PROCESS_TITLE が空なら set_process_title.cjs は何もしない。
+  if [ "$MODE" = start ]; then export NODE_ENV=production; fi
   FRONTEND_ALLOWED_DEV_ORIGINS="$DEV_ORIGINS" FRONTEND_HOST="$FRONTEND_HOST" FRONTEND_PORT="$FRONTEND_PORT" \
     BACKEND_URL="http://127.0.0.1:$BACKEND_PORT" \
-    nohup npm run "$MODE" >>"$LOG_DIR/frontend.log" 2>&1 &
+    PROCESS_TITLE="$(frontend_process_name)" \
+    nohup node --require "$ROOT/frontend/scripts/set_process_title.cjs" \
+      node_modules/next/dist/bin/next "$MODE" -H "$FRONTEND_HOST" -p "$FRONTEND_PORT" \
+      >>"$LOG_DIR/frontend.log" 2>&1 &
   echo $! >"$(pid_file frontend)"
 )
 

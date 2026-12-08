@@ -39,6 +39,12 @@ backend / frontend を、macOS の per-user LaunchAgent として登録し、ロ
 LAN_IP=192.168.10.101 scripts/service.sh restart
 ```
 
+`ps` に表示するプロセス名も同様に、`install` / `restart` 時の環境変数 `BACKEND_PROCESS_NAME` / `FRONTEND_PROCESS_NAME`(未指定は `focara-backend` / `focara-frontend`、空文字は変更しない)で決まり、plist に埋め込まれます。指定せずに `restart` すると既定名に戻ります。配布版は `.env` の値を使います。
+
+```sh
+BACKEND_PROCESS_NAME=my-backend FRONTEND_PROCESS_NAME=my-frontend scripts/service.sh restart
+```
+
 **更新時の注意**: `restart` は frontend を再ビルドしません(`frontend/.next/BUILD_ID` がなければ build するだけ)。`git pull` などでコードを更新したら、`frontend/` で `npm run build` をしてから `restart` してください。また `node` / `uv` の場所(nvm・volta 等のバージョン付きパス)は install 時に plist へ埋め込まれるため、更新・移動したら `restart` で作り直してください。パスが無効なままだと launchd が再起動を繰り返します。
 
 `/api/*` の中継先 `BACKEND_URL` は frontend が実行時に読むため、`backend.port` を変えても再ビルドは不要です。frontend のコードを更新したときは `npm run build` をしてから `restart` してください。

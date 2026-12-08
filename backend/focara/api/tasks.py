@@ -1,9 +1,9 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,10 @@ router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
 Status = Literal["inbox", "next", "someday", "waiting", "done", "cancelled"]
 TimeSlot = Literal["morning", "afternoon", "evening"]
+# 曜日種別。None は未分類
+DayType = Literal["weekday", "holiday"]
+# 登録元。AI(MCP)経由の登録は ai
+Source = Literal["user", "ai"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 # 日付として保存する列(DB上は YYYY-MM-DD の文字列)
@@ -42,11 +46,13 @@ class TaskFields(BaseModel):
     wait_condition: str | None = None
     wait_until: AwareDatetime | None = None
     memo: str | None = None
+    day_type: DayType | None = None
 
 
 class TaskCreate(TaskFields):
     title: Title
     status: Status = "inbox"
+    source: Source = "user"
 
 
 class TaskUpdate(TaskFields):
@@ -73,6 +79,8 @@ class TaskOut(TaskFields):
     project_order: int | None = None
     habit_id: int | None = None
     occurrence_date: date | None = None
+    source: Source = "user"
+    ai_reviewed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -136,8 +144,26 @@ def list_tasks(
     project_id: int | None = None,
     scheduled_date: date | None = None,
     habit_id: int | None = None,
+    q: str | None = None,
+    scheduled_from: date | None = None,
+    scheduled_to: date | None = None,
+    source: Source | None = None,
+    limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[Task]:
     stmt = select(Task).order_by(Task.id)
+    if q is not None and q.strip():
+        # タイトル・メモの部分一致(LIKE のワイルドカードは文字として扱う)
+        escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = stmt.where(
+            or_(Task.title.like(pattern, escape="\\"), Task.memo.like(pattern, escape="\\"))
+        )
+    if scheduled_from is not None:
+        stmt = stmt.where(Task.scheduled_date >= scheduled_from.isoformat())
+    if scheduled_to is not None:
+        stmt = stmt.where(Task.scheduled_date <= scheduled_to.isoformat())
+    if source is not None:
+        stmt = stmt.where(Task.source == source)
     if status is not None:
         stmt = stmt.where(Task.status == status)
     if project_id is not None:
@@ -148,6 +174,8 @@ def list_tasks(
         stmt = stmt.where(Task.scheduled_date == scheduled_date.isoformat())
     if habit_id is not None:
         stmt = stmt.where(Task.habit_id == habit_id)
+    if limit is not None:
+        stmt = stmt.limit(limit)
     return list(session.scalars(stmt))
 
 
@@ -179,6 +207,13 @@ def create_task(body: TaskCreate, session: SessionDep) -> Task:
 @router.patch("/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, body: TaskUpdate, session: SessionDep) -> Task:
     task = _get_or_404(session, task_id)
+    apply_task_update(session, task, body)
+    _commit(session)
+    return task
+
+
+def apply_task_update(session: Session, task: Task, body: TaskUpdate) -> None:
+    """部分更新を task に適用する(commit は呼び出し側)。不正な値は HTTPException(409 / 422)。"""
     values = body.model_dump(exclude_unset=True)
     # title / status は NULL にできない
     for key in ("title", "status"):
@@ -208,8 +243,6 @@ def update_task(task_id: int, body: TaskUpdate, session: SessionDep) -> Task:
             validate_waiting(task)
         except InvalidTransition as e:
             raise HTTPException(422, str(e)) from e
-    _commit(session)
-    return task
 
 
 def _transition(session: Session, task: Task, new_status: str) -> None:

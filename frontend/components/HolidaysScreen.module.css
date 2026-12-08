@@ -1,0 +1,181 @@
+/* 値は Focara 整理画面.dc.html の休日画面(holRows / showHolTools / holEmpty)に合わせる */
+.yearNav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-right: 8px;
+}
+
+.yearLabel {
+  font-family: var(--font-mono), monospace;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.toolButton {
+  flex: none;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.toolButton:hover {
+  border-color: var(--ink3);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+}
+
+.month {
+  font-size: 12px;
+  color: var(--ink3);
+  padding: 16px 12px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.row:hover,
+.row[aria-current] {
+  background: var(--sunk);
+}
+
+.date {
+  width: 104px;
+  flex: none;
+  font-family: var(--font-mono), monospace;
+  font-size: 13px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 祝日は中立色、独自はアクセント色の枠 */
+.tag[data-kind="national"] {
+  border: 1px solid transparent;
+  background: var(--sunk);
+  color: var(--ink2);
+}
+
+.row:hover .tag[data-kind="national"],
+.row[aria-current] .tag[data-kind="national"] {
+  background: var(--surface);
+}
+
+.tag[data-kind="custom"] {
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+
+.chevron {
+  width: 14px;
+  flex: none;
+  display: flex;
+  color: var(--ink3);
+}
+
+.emptyActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.emptyPrimary {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.emptyLink {
+  height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .row {
+    min-height: 52px;
+  }
+
+  .date {
+    width: 120px;
+  }
+}

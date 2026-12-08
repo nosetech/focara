@@ -117,3 +117,112 @@ def test_habit_generate_ahead_days_invalid(value: object) -> None:
 def test_habit_unknown_key() -> None:
     with pytest.raises(ConfigError):
         parse_config({"habit": {"foo": 1}})
+
+
+def test_ai_defaults() -> None:
+    ai = parse_config(None).ai
+    assert (ai.workdir, ai.claude_command, ai.timeout_seconds, ai.log_retention_days) == (
+        "data/ai",
+        "claude",
+        600,
+        30,
+    )
+    assert ai.max_concurrency == 1
+
+
+def test_ai_applied() -> None:
+    ai = parse_config(
+        {
+            "ai": {
+                "workdir": "/srv/focara-ai",
+                "claude_command": "/usr/local/bin/claude",
+                "timeout_seconds": 1,
+                "log_retention_days": 3650,
+                "max_concurrency": 16,
+            }
+        }
+    ).ai
+    assert ai.workdir == "/srv/focara-ai"
+    assert ai.claude_command == "/usr/local/bin/claude"
+    assert (ai.timeout_seconds, ai.log_retention_days) == (1, 3650)
+    assert ai.max_concurrency == 16
+
+
+def test_dist_example_is_valid() -> None:
+    dist = Path(__file__).resolve().parents[2] / "dist" / "config" / "config.yaml.example"
+    assert load_config(dist) == Config()
+
+
+@pytest.mark.parametrize(
+    "ai",
+    [
+        {"workdir": ""},
+        {"workdir": 1},
+        {"claude_command": "  "},
+        {"timeout_seconds": 0},
+        {"timeout_seconds": 86401},
+        {"timeout_seconds": "600"},
+        {"timeout_seconds": True},
+        {"log_retention_days": 0},
+        {"log_retention_days": 3651},
+        {"log_retention_days": 1.5},
+        {"max_concurrency": 0},
+        {"max_concurrency": 17},
+        {"max_concurrency": True},
+        {"unknown": 1},
+    ],
+)
+def test_ai_invalid(ai: dict) -> None:
+    with pytest.raises(ConfigError, match="ai"):
+        parse_config({"ai": ai})
+
+
+def test_mcp_backend_url_defaults_to_backend_port() -> None:
+    assert parse_config(None).mcp.backend_url is None
+    assert parse_config(None).mcp_backend_url == "http://127.0.0.1:8800"
+    cfg = parse_config({"backend": {"port": 8810}})
+    assert cfg.mcp_backend_url == "http://127.0.0.1:8810"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("http://127.0.0.1:8810", "http://127.0.0.1:8810"),
+        ("http://localhost:8800/", "http://localhost:8800"),
+        ("https://focara.example.com/base/", "https://focara.example.com/base"),
+        (" http://127.0.0.1:8800 ", "http://127.0.0.1:8800"),
+    ],
+)
+def test_mcp_backend_url_applied(value: str, expected: str) -> None:
+    cfg = parse_config({"mcp": {"backend_url": value}})
+    assert cfg.mcp.backend_url == expected
+    assert cfg.mcp_backend_url == expected
+
+
+@pytest.mark.parametrize(
+    "mcp",
+    [
+        {"backend_url": ""},
+        {"backend_url": 8800},
+        {"backend_url": "127.0.0.1:8800"},
+        {"backend_url": "ftp://127.0.0.1"},
+        {"backend_url": "http://"},
+        {"backend_url": "http://127.0.0.1:99999"},
+        {"backend_url": "http://127.0.0.1:0"},
+        {"backend_url": "http://exa mple:80"},
+        {"backend_url": "http://127.0.0.1:8800?"},
+        {"backend_url": "http://127.0.0.1:8800#"},
+        {"backend_url": "http://@127.0.0.1:8800"},
+        {"backend_url": "http://127.0.0.1:8800?x=1"},
+        {"backend_url": "http://user:pass@127.0.0.1:8800"},
+        {"unknown": 1},
+    ],
+)
+def test_mcp_invalid(mcp: dict) -> None:
+    with pytest.raises(ConfigError, match="mcp"):
+        parse_config({"mcp": mcp})
+
+
+def test_mcp_section_must_be_mapping() -> None:
+    with pytest.raises(ConfigError, match="mcp"):
+        parse_config({"mcp": "http://127.0.0.1:8800"})

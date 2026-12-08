@@ -75,6 +75,19 @@ ensure_frontend_build() {
   fi
 }
 
+# `ps` 上のプロセス名。未設定なら既定名、空文字なら上書きしない。
+# (起動スクリプトでは backend 自身が環境変数から読む。下は plist の生成と dev-instance.sh 用)
+backend_process_name() { echo "${BACKEND_PROCESS_NAME-focara-backend}"; }
+frontend_process_name() { echo "${FRONTEND_PROCESS_NAME-focara-frontend}"; }
+
+# プロセス名を設定するスクリプトを事前読み込みする NODE_OPTIONS(既存の値は残して追記する)
+frontend_node_options() {
+  local s="$ROOT/frontend/scripts/set_process_title.cjs"
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  echo "--require \"$s\"${NODE_OPTIONS:+ $NODE_OPTIONS}"
+}
+
 # load_config 済みであること。backend をバックグラウンドで起動する。
 start_backend() {
   guard_start backend

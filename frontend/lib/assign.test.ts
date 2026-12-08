@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  autoFilterNote,
   insertAt,
+  isHoliday,
+  matchesDayFilter,
   isAssignable,
   isCandidate,
   slotTasks,
@@ -21,6 +24,7 @@ const t = (id: number, o: Partial<AssignTask> = {}): AssignTask => ({
   run_order: null,
   fixed_at: null,
   habit_id: null,
+  day_type: null,
   ...o,
 });
 
@@ -96,4 +100,59 @@ test("slotTasks / unslotted: 予定時刻ありは、その位置の中で開始
     [1, 3, 2],
   );
   assert.deepEqual(sorted.map(isAssignable), [true, false, false]);
+});
+
+test("isHoliday: 土日は休日、月〜金は平日", () => {
+  assert.equal(isHoliday("2026-12-05"), true); // 土
+  assert.equal(isHoliday("2026-12-06"), true); // 日
+  assert.equal(isHoliday("2026-12-07"), false); // 月
+  assert.equal(isHoliday("2026-12-04"), false); // 金
+});
+
+test("isHoliday: 登録済みの休日(祝日・独自休日)の平日も休日", () => {
+  const dates = new Set(["2026-11-23", "2026-12-29"]);
+  assert.equal(isHoliday("2026-11-23", dates), true); // 月・勤労感謝の日
+  assert.equal(isHoliday("2026-12-29", dates), true); // 火・独自休日
+  assert.equal(isHoliday("2026-12-28", dates), false);
+});
+
+test("matchesDayFilter: auto は選択日の種別と未分類", () => {
+  const wd = t(1, { day_type: "weekday" });
+  const hd = t(2, { day_type: "holiday" });
+  const un = t(3);
+  const pick = (holiday: boolean) =>
+    [wd, hd, un]
+      .filter((x) => matchesDayFilter(x, "auto", holiday))
+      .map((x) => x.id);
+  assert.deepEqual(pick(true), [2, 3]);
+  assert.deepEqual(pick(false), [1, 3]);
+});
+
+test("matchesDayFilter: 種別指定はその種別だけ、all は全件", () => {
+  const list = [
+    t(1, { day_type: "weekday" }),
+    t(2, { day_type: "holiday" }),
+    t(3),
+  ];
+  const pick = (f: Parameters<typeof matchesDayFilter>[1]) =>
+    list.filter((x) => matchesDayFilter(x, f, true)).map((x) => x.id);
+  assert.deepEqual(pick("weekday"), [1]);
+  assert.deepEqual(pick("holiday"), [2]);
+  assert.deepEqual(pick("unclassified"), [3]);
+  assert.deepEqual(pick("all"), [1, 2, 3]);
+});
+
+test("autoFilterNote: 日付と、絞り込みに使う種別を示す", () => {
+  assert.equal(
+    autoFilterNote("2026-10-17", true),
+    "10/17(土) · 休日と未分類を表示",
+  );
+  assert.equal(
+    autoFilterNote("2026-10-15", false),
+    "10/15(木) · 平日と未分類を表示",
+  );
+  assert.equal(
+    autoFilterNote("2026-11-23", true, "勤労感謝の日"),
+    "11/23(月) 勤労感謝の日 · 休日と未分類を表示",
+  );
 });

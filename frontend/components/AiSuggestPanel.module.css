@@ -1,0 +1,954 @@
+/* 値は AiSuggestSheet.dc.html(AI提案パネル)のデザインに合わせる */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 24px 24px 0 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: rise 0.24s ease;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.root[data-variant="panel"] {
+  position: static;
+  height: 100%;
+}
+
+.root[data-variant="panel"] .sheet {
+  position: relative;
+  top: auto;
+  height: 100%;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  animation: none;
+}
+
+.grabber {
+  flex: none;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  margin: 10px auto 0;
+}
+
+.header {
+  flex: none;
+  padding: 8px 10px 12px 20px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sparkle {
+  flex: none;
+  stroke: var(--accent);
+}
+
+.headSub {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.dot {
+  color: var(--ink3);
+  margin: 0 6px;
+}
+
+.mono {
+  font-family: var(--font-mono), monospace;
+}
+
+.close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 20px;
+  position: relative;
+}
+
+.ink2 {
+  color: var(--ink2);
+}
+
+.stateBlock {
+  padding: 48px 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.errorBlock {
+  padding: 40px 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.emptyBlock {
+  padding: 32px 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stateTitle {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.stateText {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.ghostButton {
+  align-self: flex-start;
+  margin-top: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.ghostButton:hover {
+  border-color: var(--ink3);
+}
+
+.primarySmall {
+  align-self: flex-start;
+  margin-top: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.running {
+  padding: 24px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.runningTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.elapsed {
+  font-family: var(--font-mono), monospace;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink2);
+}
+
+.note {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.connLost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.spin {
+  flex: none;
+  animation: spin 1s linear infinite;
+}
+
+.skel {
+  display: flex;
+  flex-direction: column;
+  padding-top: 16px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .skel {
+    animation: none;
+  }
+}
+
+.skelRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.skelTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skelBar {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.skelPill {
+  height: 24px;
+  width: 84px;
+  border-radius: 7px;
+  background: var(--sunk);
+}
+
+.skelSmall {
+  height: 10px;
+  width: 46%;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.skelBlock {
+  height: 30px;
+  width: 100%;
+  border-radius: 8px;
+  background: var(--sunk);
+}
+
+.detailToggle {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.errDetail {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--sunk);
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  margin-top: 16px;
+  border-radius: 10px;
+  background: var(--sunk);
+  border-left: 3px solid var(--danger);
+  padding: 2px 4px 2px 10px;
+}
+
+.warnToggle {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  padding: 0;
+}
+
+.warnToggle > svg:last-child {
+  flex: none;
+  color: var(--ink2);
+}
+
+.dangerStroke {
+  flex: none;
+  stroke: var(--danger);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.warnList {
+  margin: 0;
+  padding: 0 8px 10px 23px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.warnNote {
+  padding: 0 8px 10px 23px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.summary {
+  margin-top: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sunk);
+  border-left: 3px solid var(--danger);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.summary svg {
+  flex: none;
+  margin-top: 3px;
+  stroke: var(--danger);
+}
+
+.summary[data-ok] {
+  border-left-color: var(--accent);
+}
+
+.summary[data-ok] svg {
+  stroke: var(--accent);
+}
+
+.group {
+  margin-top: 18px;
+}
+
+.groupHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.groupDate {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rel {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink2);
+  margin-left: 6px;
+}
+
+.groupLoad {
+  font-size: 11.5px;
+  color: var(--ink2);
+  text-align: right;
+}
+
+.groupLoad[data-heavy] {
+  color: var(--danger);
+}
+
+.plus {
+  margin: 0 4px;
+}
+
+.row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rowTop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rowHead {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: 14.5px;
+  line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: var(--sunk);
+  font-size: 11px;
+  color: var(--ink2);
+  display: inline-flex;
+  align-items: center;
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.time {
+  font-family: var(--font-mono), monospace;
+  color: var(--accent);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+/* 採用 / 却下・時間帯のセグメント */
+.seg,
+.segLarge {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  background: var(--sunk);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.seg[data-disabled],
+.segLarge[data-disabled] {
+  opacity: 0.5;
+}
+
+.seg button,
+.segLarge button {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  background: transparent;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.inlineEdit .seg button {
+  padding: 0 8px;
+}
+
+.seg button[data-on],
+.segLarge button[data-on] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.seg button:disabled,
+.segLarge button:disabled {
+  cursor: default;
+}
+
+.segLarge {
+  border-radius: 9px;
+  padding: 3px;
+}
+
+.segLarge button {
+  flex: 1;
+  height: 40px;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.applied {
+  flex: none;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cmpLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.cmpKey {
+  width: 28px;
+  flex: none;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.cur {
+  color: var(--ink2);
+}
+
+.cur[data-expired] {
+  color: var(--danger);
+}
+
+.propLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.inlineEdit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dateInput {
+  width: 132px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-family: var(--font-mono), monospace;
+}
+
+.dateInput[data-edited] {
+  border-color: var(--ink3);
+}
+
+.dateInput:disabled {
+  opacity: 0.5;
+}
+
+.propLabel {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.changeButton {
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.changeButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.subNote {
+  padding-left: 36px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.revert {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.revert:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.reasonIcon {
+  flex: none;
+  margin-top: 4px;
+  stroke: var(--ink3);
+}
+
+.reasonText {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.reasonText[data-open] {
+  -webkit-line-clamp: unset;
+}
+
+.reasonToggle {
+  padding: 0;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 11.5px;
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.failed {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+.failed svg,
+.footNote svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.foot {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 10px 20px calc(30px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+}
+
+.root[data-variant="panel"] .foot {
+  padding-bottom: 14px;
+}
+
+.footNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
+.footNote[data-error] {
+  color: var(--danger);
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.linkButton {
+  height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linkButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.applyButton {
+  margin-left: auto;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.applyButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.applyButton[data-busy] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.closeButton {
+  margin-left: auto;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* モバイルの「提案を変更」シート */
+.editBackdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+  z-index: 5;
+}
+
+.editSheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  padding: 10px 20px calc(34px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.12);
+}
+
+.editSheet .grabber {
+  margin: 0 auto;
+}
+
+.editTitle {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.editSub {
+  font-size: 12px;
+  color: var(--ink2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editLabel,
+.editField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.editLabelText {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.editDate {
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 12px;
+  font-size: 16px;
+  font-family: var(--font-mono), monospace;
+}
+
+.editOrig {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.doneButton {
+  height: 48px;
+  border-radius: 14px;
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}

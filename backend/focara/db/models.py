@@ -1,8 +1,11 @@
 from datetime import UTC, datetime
+from datetime import date as date_type
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -20,10 +23,15 @@ from focara.db.base import Base
 
 TASK_STATUSES = ("inbox", "next", "someday", "waiting", "done", "cancelled")
 TIME_SLOTS = ("morning", "afternoon", "evening")
+# タスクの曜日種別(NULL は未分類)
+DAY_TYPES = ("weekday", "holiday")
+TASK_SOURCES = ("user", "ai")
 TASK_LOG_ACTIONS = ("completed", "postponed")
 RECURRENCE_TYPES = ("weekly", "monthly", "yearly")
 RECURRENCE_END_TYPES = ("none", "date", "count")
 PROPERTY_TYPES = ("string", "number", "date", "duration")
+AI_JOB_STATUSES = ("pending", "running", "succeeded", "failed", "cancelled")
+HOLIDAY_KINDS = ("national", "custom")
 
 
 class UTCDateTime(TypeDecorator):
@@ -222,6 +230,8 @@ class Task(Base):
             "time_slot IS NULL OR " + _in("time_slot", TIME_SLOTS),
             name="time_slot",
         ),
+        CheckConstraint("day_type IS NULL OR " + _in("day_type", DAY_TYPES), name="day_type"),
+        CheckConstraint(_in("source", TASK_SOURCES), name="source"),
         Index(
             "ix_tasks_scheduled_date_time_slot_run_order",
             "scheduled_date",
@@ -261,6 +271,14 @@ class Task(Base):
     habit_id: Mapped[int | None] = mapped_column(ForeignKey("habits.id", ondelete="SET NULL"))
     occurrence_date: Mapped[str | None] = mapped_column(String(10))
     memo: Mapped[str | None] = mapped_column(Text)
+    # 曜日種別: weekday(平日)/ holiday(休日)/ NULL(未分類)。3枠割り当ての候補の絞り込みに使う
+    day_type: Mapped[str | None] = mapped_column(String)
+    # 登録元: user(人)/ ai(MCP 経由の AI)。ai_reviewed_at は AI 登録タスクを人が確認した時刻(UTC)。
+    # NULL は未確認
+    source: Mapped[str] = mapped_column(
+        String, nullable=False, default="user", server_default="user"
+    )
+    ai_reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=_now, onupdate=_now, nullable=False
@@ -316,3 +334,48 @@ class TaskLog(Base):
 
     task: Mapped[Task | None] = relationship(back_populates="logs")
     habit: Mapped[Habit | None] = relationship(back_populates="logs")
+
+
+class AIJob(Base):
+    """AI 実行のジョブ。
+
+    状態は pending → running → succeeded | failed と遷移する。
+    pending のうちにキャンセルすると cancelled になる。
+    """
+
+    __tablename__ = "ai_jobs"
+    __table_args__ = (CheckConstraint(_in("status", AI_JOB_STATUSES), name="status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 用途(例: schedule_suggestion)。用途ごとに登録したハンドラで実行する
+    kind: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", index=True)
+    params: Mapped[dict | None] = mapped_column(JSON)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    log_path: Mapped[str | None] = mapped_column(String)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Holiday(Base):
+    """休日。祝日(内閣府CSV由来の national)とユーザー独自の休日(custom)を持つ。
+
+    同じ日付に national と custom が両方あってもよい(どちらも休日として扱う)。
+    """
+
+    __tablename__ = "holidays"
+    __table_args__ = (
+        CheckConstraint(_in("kind", HOLIDAY_KINDS), name="kind"),
+        UniqueConstraint("date", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date_type] = mapped_column(Date, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=_now, onupdate=_now, nullable=False
+    )
