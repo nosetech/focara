@@ -173,6 +173,10 @@ export function OrganizeShell({
       data-active={
         filters[key] !== "" && filters[key] !== "default" ? "" : undefined
       }
+      // 見積・優先度は選択欄が省略表示になることがあるので、全文をツールチップで出す
+      title={
+        estimate ? options.find((o) => o.v === filters[key])?.l : undefined
+      }
       onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
     >
       {options.map((o) => (
@@ -374,7 +378,11 @@ export function OrganizeShell({
               </div>
               <div className={styles.titleAction} ref={setActionEl} />
             </div>
-            <div className={styles.toolbar} ref={setToolbarEl}>
+            <div
+              className={styles.toolbar}
+              ref={setToolbarEl}
+              data-wrap={estimate ? "" : undefined}
+            >
               {hasDateNav(screen) && (
                 <div className={styles.dateNav}>
                   <button
