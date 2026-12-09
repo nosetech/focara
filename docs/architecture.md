@@ -73,6 +73,7 @@
 | 待ち受けアドレス | 既定は `127.0.0.1`。LAN/Tailscale公開は設定で有効化し、適用するのは frontend のみ |
 | launchdジョブ名 | `com.nosetech.focara.<instance>.<job>`（`<job>` は `backend` / `frontend` など）。`instance` は設定ファイルで指定する |
 | ログ | 展開先配下の `logs/` に出力する |
+| MCPサーバー(HTTP)の待ち受け | `mcp.http.port`(既定 **8900**。backend / frontend と重複不可)・`mcp.http.path`(既定 `/mcp`)。bind 先は frontend と同じ `LAN_IP` / `TAILSCALE_IP`(未指定は `127.0.0.1`)、認証トークンは `MCP_AUTH_TOKEN`。`start.sh` では起動せず `mcp_start.sh` で別起動する |
 | MCPサーバーの接続先 | `mcp.backend_url` で指定する。未指定なら `http://127.0.0.1:<backend.port>` で、同じ展開先の backend を呼ぶ |
 | 1日の終了時刻 | `ui.day_end_hour`（0〜23、既定 22）で指定する。この時刻以降、未完了が残っていると実行画面が「1日の予定を終えた」画面に切り替わる。frontend は `GET /api/config` で取得する |
 
@@ -143,10 +144,10 @@ producer-desk の `orchestrator/orchestrator/agent_runner.py` の実装を調査
 
 ### 4-3. MCPサーバー
 
-- `backend/focara/mcp/`。MCPクライアント（Claude Desktop / Claude Code / Codex など）がローカルPC上でサブプロセスとして起動する stdio サーバーで、`uv run python -m focara.mcp` で起動する。
+- `backend/focara/mcp/`。既定はMCPクライアント（Claude Desktop / Claude Code / Codex など）がローカルPC上でサブプロセスとして起動する stdio サーバーで、`uv run python -m focara.mcp` で起動する。別PCから使う場合は `--transport http`（Streamable HTTP、stateless）で待ち受ける。
 - focara の REST API（`/api/*`）を呼ぶ薄いプロセスとし、DBへは直接アクセスしない（ビジネスルールを API 側に一本化する）。接続先は設定 `mcp.backend_url`（3章）。
 - API のエラー（4xx/5xx）・接続失敗は、AI が読んで直せるメッセージ（検証エラーの項目ごとの内容・対処方法）を持つツールのエラー結果として返す。
-- 認証は設けない（`127.0.0.1` bind のローカル運用のため）。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
+- 認証: stdio は設けない（ローカルのサブプロセスのため）。HTTP は Bearer トークン（環境変数 `MCP_AUTH_TOKEN`、定数時間比較、不一致は 401）を必須とし、トークン未設定で `127.0.0.1` 以外に bind する場合は起動エラーにする。`0.0.0.0` には bind しない。Host / Origin ヘッダーを bind 先に限定して DNS リバインディングを防ぐ。TLS は持たないため、Tailscale など信頼できるネットワーク内でのみ使う。Googleカレンダーなど外部データは AI 側のコネクタで読み、focara にはカレンダー同期や OAuth を作らない。
 - `AIProvider`（`claude -p`）から MCPツールを使わせる場合は、`AIRequest.allowed_tools` に `mcp__focara__<ツール名>` を用途に必要な分だけ列挙する。focara の全ツールを許可してよい用途に限り `mcp__focara__*`（またはサーバー名だけの `mcp__focara`）を使う。どちらの書式が効くかは、使う機能の実装時に対象の Claude Code のバージョンで確認する。`claude -p` への MCPサーバーの登録方法は、MCP経由のタスク登録を実装するときに `AIRequest` に追加する。
 - ツール一覧・クライアント設定例・実装の構成は `docs/mcp.md` を参照する。
 
