@@ -73,7 +73,7 @@
 | 待ち受けアドレス | 既定は `127.0.0.1`。LAN/Tailscale公開は設定で有効化し、適用するのは frontend のみ |
 | launchdジョブ名 | `com.nosetech.focara.<instance>.<job>`（`<job>` は `backend` / `frontend` など）。`instance` は設定ファイルで指定する |
 | ログ | 展開先配下の `logs/` に出力する |
-| MCPサーバー(HTTP)の待ち受け | `mcp.http.port`(既定 **8900**。backend / frontend と重複不可)・`mcp.http.path`(既定 `/mcp`)。bind 先は frontend と同じ `LAN_IP` / `TAILSCALE_IP`(未指定は `127.0.0.1`)、認証トークンは `MCP_AUTH_TOKEN`。`start.sh` では起動せず `mcp_start.sh` で別起動する |
+| MCPサーバー(HTTP)の待ち受け | `mcp.http.port`(既定 **8900**。backend / frontend と重複不可)・`mcp.http.path`(既定 `/mcp`)。bind 先は frontend と同じ `LAN_IP` / `TAILSCALE_IP`(未指定は `127.0.0.1`)、認証トークンは `MCP_AUTH_TOKEN`。`start.sh` が backend・frontend とあわせて起動する(個別起動は `mcp_start.sh`)。常時起動は launchd(`service.sh`、`com.nosetech.focara.<instance>.mcp`) |
 | MCPサーバーの接続先 | `mcp.backend_url` で指定する。未指定なら `http://127.0.0.1:<backend.port>` で、同じ展開先の backend を呼ぶ |
 | 1日の終了時刻 | `ui.day_end_hour`（0〜23、既定 22）で指定する。この時刻以降、未完了が残っていると実行画面が「1日の予定を終えた」画面に切り替わる。frontend は `GET /api/config` で取得する |
 

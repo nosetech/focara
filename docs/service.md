@@ -1,15 +1,15 @@
 # 常時起動(launchd)
 
-backend / frontend を、macOS の per-user LaunchAgent として登録し、ログイン時の自動起動とクラッシュ時の自動再起動を行います。
+backend / frontend / MCP(HTTP)を、macOS の per-user LaunchAgent として登録し、ログイン時の自動起動とクラッシュ時の自動再起動を行います。
 
 ## 方式
 
 - **LaunchAgent**(`~/Library/LaunchAgents/`)を使います。ユーザーがログインしている間だけ動きます(ログイン前から動かす LaunchDaemon は対象外)。
-- ラベルは `com.nosetech.focara.<instance>.backend` / `.frontend`。`instance` は `config/config.yaml` の値です。
-- plist は `scripts/com.nosetech.focara.{backend,frontend}.plist.example` から `service.sh` が生成します。`RunAtLoad` と `KeepAlive` が有効で、再起動ループは `ThrottleInterval`(10秒)で抑えます。
-- launchd は前面のプロセスを監視するため、`nohup` / PID ファイルは使いません。backend は `backend/.venv/bin/python -m focara.main`、frontend は `node` で `next start` を直接起動します(`npm` を介さない)。
+- ラベルは `com.nosetech.focara.<instance>.backend` / `.frontend` / `.mcp`。`instance` は `config/config.yaml` の値です。
+- plist は `scripts/com.nosetech.focara.{backend,frontend,mcp}.plist.example` から `service.sh` が生成します。`RunAtLoad` と `KeepAlive` が有効で、再起動ループは `ThrottleInterval`(10秒)で抑えます。
+- launchd は前面のプロセスを監視するため、`nohup` / PID ファイルは使いません。backend は `backend/.venv/bin/python -m focara.main`、frontend は `node` で `next start` を直接起動します(`npm` を介さない)。MCP は `backend/.venv/bin/python -m focara.mcp --transport http` です(`docs/mcp.md`)。
 - `PATH` は install 時の `node` / `uv` の場所から組み立てます(launchd の既定 `PATH` では見つからないため)。
-- ログは `start.sh` と同じ `log.dir` の `backend.log` / `frontend.log` です。
+- ログは `start.sh` と同じ `log.dir` の `backend.log` / `frontend.log` / `mcp.log` です。
 
 ## 配布版との違い
 
@@ -33,13 +33,13 @@ backend / frontend を、macOS の per-user LaunchAgent として登録し、ロ
 
 ## 設定の反映
 
-設定は YAML 編集と再起動で反映します。`config.yaml` を編集したら `scripts/service.sh restart` を実行してください。frontend の bind 先は `install` / `restart` 時の環境変数 `LAN_IP` / `TAILSCALE_IP`(どちらか一方。未指定は `127.0.0.1`)で決まり、plist に埋め込まれます。
+設定は YAML 編集と再起動で反映します。`config.yaml` を編集したら `scripts/service.sh restart` を実行してください。frontend の bind 先は `install` / `restart` 時の環境変数 `LAN_IP` / `TAILSCALE_IP`(どちらか一方。未指定は `127.0.0.1`)で決まり、plist に埋め込まれます。MCP も同じ IP で待ち受け、認証トークン `MCP_AUTH_TOKEN` も plist に埋め込みます(`LAN_IP` / `TAILSCALE_IP` 指定時は必須で、未設定だと `install` / `restart` がエラー。トークンを含むため plist は権限 600 で生成)。MCP も同じ IP で待ち受け、認証トークン `MCP_AUTH_TOKEN`(`LAN_IP` / `TAILSCALE_IP` 指定時は必須。未設定だと `install` / `restart` がエラー)も plist に埋め込みます(トークンを含むため plist は権限 600)。
 
 ```sh
 LAN_IP=192.168.10.101 scripts/service.sh restart
 ```
 
-`ps` に表示するプロセス名も同様に、`install` / `restart` 時の環境変数 `BACKEND_PROCESS_NAME` / `FRONTEND_PROCESS_NAME`(未指定は `focara-backend` / `focara-frontend`、空文字は変更しない)で決まり、plist に埋め込まれます。指定せずに `restart` すると既定名に戻ります。配布版は `.env` の値を使います。
+`ps` に表示するプロセス名も同様に、`install` / `restart` 時の環境変数 `BACKEND_PROCESS_NAME` / `FRONTEND_PROCESS_NAME` / `MCP_PROCESS_NAME`(未指定は `focara-backend` / `focara-frontend` / `focara-mcp`、空文字は変更しない)で決まり、plist に埋め込まれます。指定せずに `restart` すると既定名に戻ります。配布版は `.env` の値を使います。
 
 ```sh
 BACKEND_PROCESS_NAME=my-backend FRONTEND_PROCESS_NAME=my-frontend scripts/service.sh restart
@@ -55,12 +55,12 @@ BACKEND_PROCESS_NAME=my-backend FRONTEND_PROCESS_NAME=my-frontend scripts/servic
 
 ## 二重起動の防止
 
-- `start.sh` と個別の `backend_start.sh` / `frontend_start.sh` は、対象のサービスが launchd に登録(起動)されていると、メッセージを出して止まります(併用不可)。
+- `start.sh` と個別の `backend_start.sh` / `frontend_start.sh` / `mcp_start.sh` は、対象のサービスが launchd に登録(起動)されていると、メッセージを出して止まります(併用不可)。
 - `service.sh install` / `start` / `restart` は、`start.sh` や個別の起動スクリプトで起動中のプロセスがあると止まります。
 
 ## ログ
 
-stdout / stderr は `log.dir` の `backend.log` / `frontend.log` に追記し続け、ローテーションはしません。大きくなったら手動で整理してください。
+stdout / stderr は `log.dir` の `backend.log` / `frontend.log` / `mcp.log` に追記し続け、ローテーションはしません。大きくなったら手動で整理してください。
 
 ## スリープ
 

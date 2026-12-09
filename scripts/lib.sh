@@ -110,6 +110,20 @@ start_backend() {
   )
 }
 
+# MCP の bind 先・認証トークンの組み合わせを検証する(不正なら失敗終了)。
+# バックグラウンド起動・launchd 登録で黙って落ちないよう、起動前にここで検出する。
+check_mcp_config() {
+  local py="$ROOT/backend/.venv/bin/python"
+  (cd "$ROOT/backend" && "$py" -c 'from focara.config import ConfigError
+from focara.mcp.http import resolve_bind
+import sys
+try:
+    resolve_bind()
+except ConfigError as e:
+    print(f"MCP サーバーを起動できません: {e}", file=sys.stderr)
+    sys.exit(1)') || exit 1
+}
+
 # load_config 済みであること。MCP サーバー(Streamable HTTP)をバックグラウンドで起動する。
 # bind 先は LAN_IP / TAILSCALE_IP、認証トークンは MCP_AUTH_TOKEN(どちらも環境変数)。
 # 不正な組み合わせ(両方指定・トークン未設定の公開)は、バックグラウンドで黙って落ちないよう
@@ -122,14 +136,7 @@ start_mcp() {
     echo "backend/.venv がありません。backend で uv sync を実行してください" >&2
     exit 1
   fi
-  (cd "$ROOT/backend" && "$py" -c 'from focara.config import ConfigError
-from focara.mcp.http import resolve_bind
-import sys
-try:
-    resolve_bind()
-except ConfigError as e:
-    print(f"MCP サーバーを起動できません: {e}", file=sys.stderr)
-    sys.exit(1)') || exit 1
+  check_mcp_config
   (
     cd "$ROOT/backend"
     nohup "$py" -m focara.mcp --transport http >>"$LOG_DIR/mcp.log" 2>&1 &

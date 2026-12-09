@@ -80,7 +80,9 @@ cd backend
 MCP_AUTH_TOKEN=<トークン> TAILSCALE_IP=100.x.y.z uv run python -m focara.mcp --transport http
 ```
 
-通常は `scripts/mcp_start.sh` / `scripts/mcp_stop.sh`(配布版は `.env` を読む)でバックグラウンド起動・停止します。`scripts/start.sh` には含めず別起動で、`scripts/stop.sh` は MCP も止めます。ログは `log.dir` の `mcp.log` です。
+通常は `scripts/start.sh` / `stop.sh` が backend・frontend とあわせて起動・停止します(配布版は `.env` を読む)。MCP だけの起動・停止は `scripts/mcp_start.sh` / `mcp_stop.sh` です。ログは `log.dir` の `mcp.log` です。
+
+**`start.sh` は MCP も起動するため、`LAN_IP` / `TAILSCALE_IP` を指定する場合は `MCP_AUTH_TOKEN` が必須です**(frontend だけを公開したい場合も同様)。トークンが無いと、何も起動せずエラーで終了します。
 
 - **設定**(`config.yaml`): `mcp.http.port`(既定 8900。`backend.port` / `frontend.port` と重複すると `ConfigError`)、`mcp.http.path`(既定 `/mcp`)。
 - **bind 先**: 環境変数 `LAN_IP` / `TAILSCALE_IP`(どちらか一方。frontend と同じルール)。未指定は `127.0.0.1`、両方指定はエラー、`0.0.0.0` には bind しません。
@@ -88,8 +90,8 @@ MCP_AUTH_TOKEN=<トークン> TAILSCALE_IP=100.x.y.z uv run python -m focara.mcp
 - **Host / Origin 検証**: DNS リバインディング対策として、許可するのは `127.0.0.1` / `localhost` / bind 先IP(ポート付き)だけです。ホスト名経由(MagicDNS 等)で接続する場合は、現状では許可されません(IP で指定してください)。
 - **stateless**: 個人用・単一ユーザーのため、セッションを持たない stateless で動かします(再起動してもクライアントのセッションが切れません)。
 - **ps 上のプロセス名**: `MCP_PROCESS_NAME`(既定 `focara-mcp`、空文字は変更しない。`dev-instance.sh` は末尾に `-dev`)。停止は PID で行います。
-- **常時起動(launchd)**: MCP の LaunchAgent は用意していません(HTTP の MCP は不要な人もいるため)。再起動後は `mcp_start.sh` を実行します。
-- **トークンのローテーション**: `.env`(または環境変数)を書き換えて MCP を再起動し、クライアント側の設定も更新します。
+- **常時起動(launchd)**: `scripts/service.sh install`(配布版も同じ)が backend・frontend とあわせて MCP の LaunchAgent(`com.nosetech.focara.<instance>.mcp`、テンプレート `scripts/com.nosetech.focara.mcp.plist.example`)も登録します。bind 先・トークン・プロセス名は install / restart 時の環境変数(配布版は `.env`)を plist に埋め込むため、変更したら `service.sh restart` が必要です。トークンを含む plist は権限 600 で生成します。
+- **トークンのローテーション**: `.env`(または環境変数)を書き換えて MCP を再起動(launchd なら `service.sh restart`)し、クライアント側の設定も更新します。
 - TLS は持ちません。Tailscale など信頼できるネットワーク内でのみ使い、インターネットには公開しないでください。
 - 動作確認用: `scripts/dev-instance.sh` は MCP も起動します(18000番台から自動採番、`127.0.0.1` のみ・認証なし)。
 

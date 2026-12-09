@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 配布版: MCP サーバー(Streamable HTTP)をバックグラウンドで起動する。start.sh では起動しない(別起動)。
+# 配布版: MCP サーバー(Streamable HTTP)をバックグラウンドで起動する(start.sh からも呼ばれる)。
 # bind 先は .env の LAN_IP / TAILSCALE_IP(どちらか一方。未指定なら 127.0.0.1)、
 # 認証トークンは .env の MCP_AUTH_TOKEN。127.0.0.1 以外に公開する場合はトークンが必須。
 set -euo pipefail
@@ -18,8 +18,11 @@ fi
 load_config
 resolve_frontend_host
 start_mcp
-echo "起動しました: MCP http://$FRONTEND_HOST:$MCP_PORT$MCP_PATH"
-if [ "$FRONTEND_PUBLIC" = 0 ]; then
-  echo "MCP はローカルのみ(127.0.0.1)で待ち受けています。LAN/Tailscale に公開するには .env に LAN_IP か TAILSCALE_IP と MCP_AUTH_TOKEN を設定してください"
+# 一括起動(start.sh)からは FOCARA_BATCH=1 で呼ばれ、案内は start.sh がまとめて出す
+if [ -z "${FOCARA_BATCH:-}" ]; then
+  echo "起動しました: MCP http://$FRONTEND_HOST:$MCP_PORT$MCP_PATH"
+  if [ "$FRONTEND_PUBLIC" = 0 ]; then
+    echo "MCP はローカルのみ(127.0.0.1)で待ち受けています。LAN/Tailscale に公開するには .env に LAN_IP か TAILSCALE_IP と MCP_AUTH_TOKEN を設定してください"
+  fi
+  echo "ログ: $LOG_DIR/mcp.log"
 fi
-echo "ログ: $LOG_DIR/mcp.log"
