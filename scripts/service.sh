@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# backend / frontend を launchd の per-user LaunchAgent として常時起動する(macOS)。
+# backend / frontend / MCP(HTTP)を launchd の per-user LaunchAgent として常時起動する(macOS)。
 #   scripts/service.sh {install|uninstall|start|stop|restart|status}
 #   install   : 未ビルドなら frontend を build し、plist を生成して登録・起動する(再実行で更新)
 #   uninstall : 停止して登録を解除し、plist を削除する
 #   start     : 登録済みサービスを起動する
 #   stop      : 停止する(plist は残るため、次回ログイン時に再び起動する。恒久的に止めるなら uninstall)
 #   restart   : 設定(config.yaml / LAN_IP / TAILSCALE_IP / プロセス名)を読み直して plist を再生成し、再起動する
-# frontend の bind 先は install / restart 時の LAN_IP / TAILSCALE_IP(どちらか一方)で決まる。
-# ps 上のプロセス名も install / restart 時の BACKEND_PROCESS_NAME / FRONTEND_PROCESS_NAME で決まる。
+# frontend・MCP の bind 先は install / restart 時の LAN_IP / TAILSCALE_IP(どちらか一方)で決まる。MCP の認証トークンは MCP_AUTH_TOKEN(127.0.0.1 以外に公開する場合は必須。plist に埋め込む)。
+# ps 上のプロセス名も install / restart 時の BACKEND_PROCESS_NAME / FRONTEND_PROCESS_NAME / MCP_PROCESS_NAME で決まる。
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-SERVICES=(backend frontend)
+SERVICES=(backend frontend mcp)
 AGENT_DIR="$HOME/Library/LaunchAgents"
 DOMAIN="gui/$(id -u)"
 
@@ -43,6 +43,7 @@ check_prerequisites() {
   [ -x "$ROOT/backend/.venv/bin/python" ] || { echo "backend の依存が未導入です。backend/ で uv sync を実行してください" >&2; exit 1; }
   [ -f "$ROOT/frontend/node_modules/next/dist/bin/next" ] || { echo "frontend の依存が未導入です。frontend/ で npm install を実行してください" >&2; exit 1; }
   command -v node >/dev/null || { echo "node が見つかりません" >&2; exit 1; }
+  check_mcp_config
 }
 
 ensure_frontend_build() {
@@ -54,7 +55,7 @@ ensure_frontend_build() {
 
 # テンプレートの __KEY__ を値(XMLエスケープ済み)で置換して plist を生成する
 render_plist() {
-  local svc=$1 node_dir path extra=""
+  local svc=$1 node_dir path extra="" mcp_env=""
   node_dir="$(dirname "$(command -v node)")"
   path="$node_dir:$(dirname "$(command -v uv)"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
   if [ -n "${FOCARA_CONFIG:-}" ]; then
@@ -63,10 +64,22 @@ render_plist() {
     <key>FOCARA_CONFIG</key>
     <string>$cfg</string>"
   fi
+  if [ "$svc" = mcp ]; then
+    # bind 先・トークンは plist に埋める(launchd は shell の環境変数を引き継がないため)
+    local k v
+    for k in LAN_IP TAILSCALE_IP MCP_AUTH_TOKEN; do
+      v="${!k:-}"
+      [ -n "$v" ] || continue
+      v=${v//&/&amp;}; v=${v//</&lt;}; v=${v//>/&gt;}
+      mcp_env="$mcp_env
+    <key>$k</key>
+    <string>$v</string>"
+    done
+  fi
   python3 -I - "$ROOT/scripts/com.nosetech.focara.$svc.plist.example" "$(plist_path "$svc")" \
     "LABEL=$(service_label "$svc")" "ROOT=$ROOT" "PATH=$path" "NODE=$(command -v node)" \
     "LOG_FILE=$LOG_DIR/$svc.log" "FRONTEND_HOST=$FRONTEND_HOST" "FRONTEND_PORT=$FRONTEND_PORT" \
-    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" \
+    "BACKEND_URL=http://127.0.0.1:$BACKEND_PORT" "EXTRA_ENV=$extra" "MCP_ENV=$mcp_env" "MCP_PROCESS_NAME=$(mcp_process_name)" \
     "BACKEND_PROCESS_NAME=$(backend_process_name)" "PROCESS_TITLE=$(frontend_process_name)" <<'PY'
 import sys
 from xml.sax.saxutils import escape
@@ -75,11 +88,12 @@ src, dst, *pairs = sys.argv[1:]
 text = open(src, encoding="utf-8").read()
 for pair in pairs:
     key, _, value = pair.partition("=")
-    if key != "EXTRA_ENV":
+    if key not in ("EXTRA_ENV", "MCP_ENV"):
         value = escape(value)
     text = text.replace(f"__{key}__", value)
 open(dst, "w", encoding="utf-8").write(text)
 PY
+  chmod 600 "$(plist_path "$svc")"
   plutil -lint "$(plist_path "$svc")" >/dev/null
 }
 
@@ -112,8 +126,8 @@ register_all() {
     bootstrap_svc "$svc"
     echo "$svc を登録・起動しました: $(service_label "$svc")"
   done
-  echo "backend http://127.0.0.1:$BACKEND_PORT / frontend http://$FRONTEND_HOST:$FRONTEND_PORT"
-  echo "ログ: $LOG_DIR/{backend,frontend}.log"
+  echo "backend http://127.0.0.1:$BACKEND_PORT / frontend http://$FRONTEND_HOST:$FRONTEND_PORT / MCP http://$FRONTEND_HOST:$MCP_PORT$MCP_PATH"
+  echo "ログ: $LOG_DIR/{backend,frontend,mcp}.log"
 }
 
 case "$CMD" in
@@ -130,7 +144,7 @@ case "$CMD" in
     register_all
     ;;
   uninstall)
-    for svc in frontend backend; do
+    for svc in mcp frontend backend; do
       bootout_svc "$svc" || true
       rm -f "$(plist_path "$svc")"
       echo "$svc の登録を解除しました"
@@ -144,7 +158,7 @@ case "$CMD" in
     done
     ;;
   stop)
-    for svc in frontend backend; do
+    for svc in mcp frontend backend; do
       if service_loaded "$svc"; then bootout_svc "$svc" && echo "$svc を停止しました(次回ログイン時に再び起動します。恒久的に止めるには uninstall)"; else echo "$svc は起動していません"; fi
     done
     ;;
@@ -161,7 +175,7 @@ case "$CMD" in
         echo "$svc: 未登録($label)"
       fi
     done
-    echo "ログ: $LOG_DIR/{backend,frontend}.log"
+    echo "ログ: $LOG_DIR/{backend,frontend,mcp}.log"
     ;;
   *) usage ;;
 esac

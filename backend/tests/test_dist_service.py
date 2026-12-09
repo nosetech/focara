@@ -27,6 +27,7 @@ def _make_deploy(root: Path, *, ready: bool = True) -> Path:
         DIST / "com.nosetech.focara.frontend.plist.example",
         REPO / "scripts" / "lib.sh",
         REPO / "scripts" / "com.nosetech.focara.backend.plist.example",
+        REPO / "scripts" / "com.nosetech.focara.mcp.plist.example",
     ):
         shutil.copy(src, root / "scripts" / src.name)
     backend = root / "backend"
@@ -37,7 +38,8 @@ def _make_deploy(root: Path, *, ready: bool = True) -> Path:
     if ready:
         py = backend / ".venv" / "bin" / "python"
         py.parent.mkdir(parents=True)
-        py.write_text("#!/bin/sh\n", encoding="utf-8")
+        # MCP 設定の検証(focara.mcp.http)が実際に動くよう、実 venv の python に委譲する
+        py.write_text(f'#!/bin/sh\nexec "{BACKEND}/.venv/bin/python" "$@"\n', encoding="utf-8")
         py.chmod(0o755)
         (root / "frontend").mkdir()
         (root / "frontend" / "server.js").write_text("", encoding="utf-8")
@@ -73,7 +75,7 @@ def _load(home: Path, svc: str) -> dict:
 def test_render_generates_valid_plists(tmp_path: Path):
     root = _make_deploy(tmp_path / "focara")
     home = tmp_path / "home"
-    (root / ".env").write_text("LAN_IP=192.168.1.10\n", encoding="utf-8")
+    (root / ".env").write_text("LAN_IP=192.168.1.10\nMCP_AUTH_TOKEN=x\n", encoding="utf-8")
     r = _run(root, home, "render")
     assert r.returncode == 0, r.stderr
     fe = _load(home, "frontend")
@@ -155,3 +157,34 @@ def test_usage(tmp_path: Path):
     root = _make_deploy(tmp_path / "focara")
     assert _run(root, tmp_path / "home").returncode != 0
     assert _run(root, tmp_path / "home", "bogus").returncode != 0
+
+
+def test_render_mcp_plist(tmp_path: Path):
+    root = _make_deploy(tmp_path / "focara")
+    home = tmp_path / "home"
+    (root / ".env").write_text(
+        "TAILSCALE_IP=100.64.0.1\nMCP_AUTH_TOKEN='tok&en'\nMCP_PROCESS_NAME=my-mcp\n",
+        encoding="utf-8",
+    )
+    r = _run(root, home, "render")
+    assert r.returncode == 0, r.stderr
+    mcp = _load(home, "mcp")
+    assert mcp["Label"] == "com.nosetech.focara.disttest.mcp"
+    assert mcp["ProgramArguments"][1:] == ["-m", "focara.mcp", "--transport", "http"]
+    assert mcp["KeepAlive"] is True
+    env = mcp["EnvironmentVariables"]
+    assert env["TAILSCALE_IP"] == "100.64.0.1"
+    assert env["MCP_AUTH_TOKEN"] == "tok&en"
+    assert env["MCP_PROCESS_NAME"] == "my-mcp"
+    assert "LAN_IP" not in env
+    # トークンを含むので所有者のみ読める
+    plist = home / "Library" / "LaunchAgents" / "com.nosetech.focara.disttest.mcp.plist"
+    assert plist.stat().st_mode & 0o077 == 0
+
+
+def test_public_bind_without_token_is_error(tmp_path: Path):
+    root = _make_deploy(tmp_path / "focara")
+    (root / ".env").write_text("LAN_IP=192.168.1.10\n", encoding="utf-8")
+    r = _run(root, tmp_path / "home", "render")
+    assert r.returncode != 0
+    assert "MCP_AUTH_TOKEN" in r.stderr
