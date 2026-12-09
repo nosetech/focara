@@ -427,6 +427,20 @@
   text-underline-offset: 3px;
 }
 
+/* 見積・優先度は横スクロールさせず、全幅で折り返す。モバイルは選択欄で行の幅を分け合う */
+.toolbar[data-wrap] {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  min-width: 0;
+}
+
+.toolbar[data-wrap] .filter {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .content {
   flex: 1;
   min-height: 0;
@@ -558,6 +572,10 @@
 
   .toolbar {
     flex-wrap: wrap;
+  }
+
+  .toolbar[data-wrap] .filter {
+    flex: 0 1 auto;
   }
 
   .content {
