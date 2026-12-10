@@ -12,6 +12,8 @@ import {
 import styles from "./QuickAdd.module.css";
 
 const TOAST_MS = 1800;
+/** 一覧が返らないままだと保存できないので、打ち切って取得失敗にする */
+const PROJECTS_TIMEOUT_MS = 8000;
 
 /** gone: 選んでいたプロジェクトが完了・削除されて保存できなかった */
 type Status = "typing" | "saving" | "error" | "gone";
@@ -20,7 +22,10 @@ type ProjectList =
   | { status: "loading" | "error" }
   | { status: "ready"; projects: ProjectSummary[] };
 
-const fetchProjects = () => apiFetch<ProjectSummary[]>("/projects");
+const fetchProjects = () =>
+  apiFetch<ProjectSummary[]>("/projects", {
+    signal: AbortSignal.timeout(PROJECTS_TIMEOUT_MS),
+  });
 
 function loadLastProject(): number | null {
   try {
@@ -60,10 +65,19 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
   const [goneName, setGoneName] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** 読み込み中の一覧。失敗したら null になる */
+  const listRequest = useRef<Promise<ProjectSummary[] | null>>(undefined);
+  const mounted = useRef(true);
+  /** 選択欄をキーボードで操作している */
+  const selectByKey = useRef(false);
 
   useEffect(() => {
+    mounted.current = true;
     inputRef.current?.focus();
-    return () => clearTimeout(toastTimer.current);
+    return () => {
+      mounted.current = false;
+      clearTimeout(toastTimer.current);
+    };
   }, []);
 
   const applyProjects = useCallback((projects: ProjectSummary[]) => {
@@ -72,28 +86,41 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
     setProjectId((id) => resolveQuickAddProject(id, projects));
   }, []);
 
-  const loadProjects = useCallback(
-    () =>
-      fetchProjects().then(applyProjects, () => setList({ status: "error" })),
-    [applyProjects],
-  );
+  const loadProjects = useCallback(() => {
+    listRequest.current = fetchProjects().then(
+      (projects) => {
+        applyProjects(projects);
+        return projects;
+      },
+      () => {
+        setList({ status: "error" });
+        return null;
+      },
+    );
+  }, [applyProjects]);
 
   useEffect(() => {
-    void loadProjects();
+    loadProjects();
   }, [loadProjects]);
 
   const submit = useCallback(async () => {
     const title = value.trim();
-    if (!title || status === "saving") return;
-    // 前回のプロジェクトが付かないまま登録されないように、一覧を待つ
+    if (!title || status === "saving" || queued) return;
+    let projects = list.status === "ready" ? list.projects : null;
+    // 前回のプロジェクトが付かないまま登録されないように、一覧を待つ。
+    // 待っている間に閉じても、この処理は続けて保存する
     if (list.status === "loading") {
+      setStatus("typing");
       setQueued(true);
-      return;
+      projects = (await listRequest.current) ?? null;
+      setQueued(false);
+      // 前回のプロジェクトを付けられないときは、再読み込みするか
+      // なしで保存するかを選んでもらう(閉じた後は入力を失わないよう保存する)
+      if (!projects && projectId != null && mounted.current) return;
     }
-    const project =
-      list.status === "ready"
-        ? list.projects.find((p) => p.id === projectId)
-        : undefined;
+    const project = projects
+      ? assignableProjects(projects).find((p) => p.id === projectId)
+      : undefined;
     setStatus("saving");
     setToast(null);
     try {
@@ -125,18 +152,10 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
     inputRef.current?.focus();
-  }, [value, status, list, projectId, applyProjects]);
-
-  useEffect(() => {
-    if (!queued || list.status === "loading") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 一覧の読み込み完了を待って保存する
-    setQueued(false);
-    void submit();
-  }, [queued, list.status, submit]);
+  }, [value, status, queued, list, projectId, applyProjects]);
 
   const saving = status === "saving";
   const loading = list.status === "loading";
-  const waiting = loading && queued;
   const options =
     list.status === "ready" ? assignableProjects(list.projects) : [];
   const selected = options.find((p) => p.id === projectId);
@@ -180,7 +199,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
               className={styles.input}
               data-error={status === "error" ? "" : undefined}
               value={value}
-              readOnly={saving}
+              readOnly={saving || queued}
               placeholder="思いついたことを1行で"
               enterKeyHint="send"
               onChange={(e) => {
@@ -201,13 +220,12 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
                   ? "保存(プロジェクト一覧の読み込みを待っています)"
                   : "保存"
               }
-              aria-disabled={loading}
               onClick={() => void submit()}
               style={{
                 opacity: !loading && (value.trim() || saving) ? 1 : 0.35,
               }}
             >
-              {saving || waiting ? (
+              {saving || queued ? (
                 <span>{saving ? "保存中" : "待機中"}</span>
               ) : (
                 <svg
@@ -238,12 +256,20 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
                 title={selected?.name}
                 data-empty={selected ? undefined : ""}
                 data-error={status === "gone" ? "" : undefined}
+                onKeyDown={() => {
+                  selectByKey.current = true;
+                }}
+                onPointerDown={() => {
+                  selectByKey.current = false;
+                }}
                 onChange={(e) => {
                   const id = parseQuickAddProject(e.target.value);
                   setProjectId(id);
                   saveLastProject(id);
                   if (status === "gone") setStatus("typing");
-                  inputRef.current?.focus();
+                  // キーボードでは矢印キーのたびに change が起きる環境があるので、
+                  // フォーカスを移さない
+                  if (!selectByKey.current) inputRef.current?.focus();
                 }}
               >
                 {list.status === "ready" ? (
@@ -324,7 +350,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
                   className={styles.reload}
                   onClick={() => {
                     setList({ status: "loading" });
-                    void loadProjects();
+                    loadProjects();
                     inputRef.current?.focus();
                   }}
                 >
@@ -334,7 +360,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div className={styles.foot}>
-            {status === "gone" && (
+            {status === "gone" && !queued && (
               <>
                 <span role="alert" className={styles.gone}>
                   「{goneName}
@@ -345,12 +371,12 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
                 </button>
               </>
             )}
-            {waiting && (
+            {queued && (
               <span role="status" className={styles.sub}>
                 プロジェクト一覧の読み込みが終わったら保存します…
               </span>
             )}
-            {status === "error" && (
+            {status === "error" && !queued && (
               <>
                 <span role="alert" className={styles.error}>
                   保存できませんでした。入力内容は残っています。
@@ -361,7 +387,7 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
               </>
             )}
             {saving && <span className={styles.sub}>保存しています…</span>}
-            {status === "typing" && !waiting && (
+            {status === "typing" && !queued && (
               <>
                 <span className={styles.hint}>
                   Enter で保存 · 保存後もそのまま続けて入力できます
