@@ -396,7 +396,8 @@ export function habitState(h: {
 }
 
 export function asListRow(h: Habit) {
-  return { ...h, status: habitState(h) };
+  // 習慣(親)に対応期限はない
+  return { ...h, status: habitState(h), due_date: null };
 }
 
 /**

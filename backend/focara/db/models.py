@@ -259,6 +259,7 @@ class Task(Base):
     estimate_minutes: Mapped[int | None] = mapped_column(Integer)
     # 予定日(日付 YYYY-MM-DD。ユーザーのローカル日付)と時間帯・実行順
     scheduled_date: Mapped[str | None] = mapped_column(String(10))
+    due_date: Mapped[str | None] = mapped_column(String(10))
     time_slot: Mapped[str | None] = mapped_column(String)
     run_order: Mapped[int | None] = mapped_column(Integer)
     # 日時が決まっている予定(UTC)

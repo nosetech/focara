@@ -459,6 +459,7 @@ export function InboxScreen() {
           void openHabit({
             status: "inbox",
             created_at: "",
+            due_date: null,
             ...base,
             ...src,
           });

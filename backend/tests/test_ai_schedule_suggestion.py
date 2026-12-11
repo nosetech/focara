@@ -439,3 +439,25 @@ def test_run_validates_with_current_time(now, day, slot, ok):
     assert (len(result["suggestions"]) == 1) is ok
     # プロンプトにも実行時点の今日・枠を渡す
     assert f'"now": "{now.isoformat(timespec="minutes")}"' in provider.calls[0].prompt
+
+
+def test_job_targets_include_due_date(client, engine):
+    _task(client, title="期限あり", due_date=str(TOMORROW))
+    _task(client, title="期限なし")
+    res = client.post("/api/ai/suggestions/schedule")
+    targets = _job(engine, res.json()["job_id"]).params["targets"]
+    assert [t["due_date"] for t in targets] == [TOMORROW.isoformat(), None]
+
+
+def test_run_rejects_date_after_due_date(client, engine):
+    later = TOMORROW + timedelta(days=1)
+    late = _task(client, title="期限超え", due_date=str(TOMORROW))
+    on_due = _task(client, title="期限当日", due_date=str(TOMORROW))
+    overdue = _task(client, title="期限切れ", due_date=str(YESTERDAY))
+    fixed = _task(client, title="会議", due_date=str(TODAY), fixed_at=_fixed_at(TOMORROW, 9))
+    job_id = _create_job(client)
+    output = _output(_s(late, day=later), _s(on_due), _s(overdue, day=later), _s(fixed))
+    _run(engine, StubProvider(output))
+    result = _job(engine, job_id).result
+    assert [s["task_id"] for s in result["suggestions"]] == [on_due, overdue, fixed]
+    assert [w["task_id"] for w in result["warnings"]] == [late]

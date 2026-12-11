@@ -242,3 +242,30 @@ def test_source_cannot_be_changed_by_update(client):
     client.patch(f"/api/tasks/{tid}", json={"source": "user", "title": "b"})
     body = client.get(f"/api/tasks/{tid}").json()
     assert (body["title"], body["source"]) == ("b", "ai")
+
+
+def test_due_date_create_update_and_clear(client):
+    created = client.post("/api/tasks", json={"title": "a", "due_date": "2026-12-20"}).json()
+    assert created["due_date"] == "2026-12-20"
+    url = f"/api/tasks/{created['id']}"
+    assert client.patch(url, json={"due_date": "2026-12-25"}).json()["due_date"] == "2026-12-25"
+    # 他の項目の更新では変わらない
+    assert client.patch(url, json={"priority": 1}).json()["due_date"] == "2026-12-25"
+    assert client.patch(url, json={"due_date": None}).json()["due_date"] is None
+    assert client.get(url).json()["due_date"] is None
+
+
+def test_due_date_may_be_before_scheduled_date(client):
+    # 期限と予定日の前後関係は画面で注意するだけで、保存は妨げない
+    res = client.post(
+        "/api/tasks",
+        json={"title": "a", "scheduled_date": "2026-12-20", "due_date": "2026-12-10"},
+    )
+    assert res.status_code == 201
+
+
+@pytest.mark.parametrize("value", ["2026-02-30", "12/20", "tomorrow", ""])
+def test_due_date_rejects_invalid_value(client, value):
+    assert client.post("/api/tasks", json={"title": "a", "due_date": value}).status_code == 422
+    tid = client.post("/api/tasks", json={"title": "a"}).json()["id"]
+    assert client.patch(f"/api/tasks/{tid}", json={"due_date": value}).status_code == 422

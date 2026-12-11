@@ -29,7 +29,7 @@ Source = Literal["user", "ai"]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 # 日付として保存する列(DB上は YYYY-MM-DD の文字列)
-DATE_FIELDS = ("scheduled_date",)
+DATE_FIELDS = ("scheduled_date", "due_date")
 
 
 class TaskFields(BaseModel):
@@ -39,6 +39,7 @@ class TaskFields(BaseModel):
     priority: int | None = None
     estimate_minutes: int | None = Field(default=None, ge=0)
     scheduled_date: date | None = None
+    due_date: date | None = None
     time_slot: TimeSlot | None = None
     run_order: int | None = None
     fixed_at: AwareDatetime | None = None

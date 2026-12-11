@@ -99,6 +99,7 @@ def _target_info(task: Task) -> dict[str, Any]:
         "project": task.project.name if task.project is not None else None,
         "priority": task.priority,
         "estimate_minutes": task.estimate_minutes,
+        "due_date": task.due_date,
         "scheduled_date": task.scheduled_date,
         "time_slot": task.time_slot,
         "day_type": task.day_type,
@@ -109,7 +110,7 @@ def _target_info(task: Task) -> dict[str, Any]:
         "fixed_slot": slot_for_datetime(task.fixed_at) if task.fixed_at is not None else None,
         "wait_condition": task.wait_condition,
         "wait_until": _local_iso(task.wait_until),
-        # Task に期限の列は無いため、日付型のプロパティ(「期限」など)を渡して AI に判断させる
+        # 対応期限は due_date を優先する。日付型のプロパティ(「期限」など)も参考として渡す
         "date_properties": {
             p.key: p.value for p in task.properties if p.value_type == "date" and p.value
         },
@@ -362,6 +363,15 @@ def validate_suggestions(
                 _warning(
                     f"{label}は{kind}のタスクですが、{day.isoformat()}は{kind}ではありません",
                     task_id,
+                )
+            )
+            continue
+        # すでに期限を過ぎたタスクと、日付が予定時刻で決まるタスクは、期限後の日付でも通す
+        due = target.get("due_date")
+        if due and target["fixed_date"] is None and today.isoformat() <= due < day.isoformat():
+            warnings.append(
+                _warning(
+                    f"{label}の日付が対応期限({due})を過ぎています: {day.isoformat()}", task_id
                 )
             )
             continue

@@ -24,6 +24,7 @@ const task = (
   project_id: null,
   priority,
   estimate_minutes,
+  due_date: null,
   created_at: "2026-10-01T00:00:00Z",
 });
 
@@ -106,6 +107,33 @@ test("連続した保存は順に送り、後の失敗は最後に保存でき�
   assert.ok(log.includes("apply estimate_minutes=15"));
   assert.equal(log.filter((l) => l === "saved").length, 1);
   assert.equal(saver.overlay(task(1, null, null)).estimate_minutes, null);
+});
+
+test("対応期限が無くても未設定にしない", () => {
+  assert.ok(!isUnset(task(1, 1, 15)));
+  assert.equal(summarize([task(1, 1, 15)]).unset, 0);
+});
+
+test("対応期限(文字列)も保存し、失敗したら元の日付へ戻す", async () => {
+  const { log, saver } = setup([false]);
+  const done = saver.save(1, "due_date", "2026-10-20", "2026-10-17");
+  assert.equal(saver.overlay(task(1, null, null)).due_date, "2026-10-20");
+  await done;
+  assert.deepEqual(log, [
+    "apply due_date=2026-10-20",
+    "saving true",
+    'send {"due_date":"2026-10-20"}',
+    "apply due_date=2026-10-17",
+    "failed due_date",
+    "saving false",
+    "saved",
+  ]);
+});
+
+test("対応期限の解除は null を送る", async () => {
+  const { log, saver } = setup([true]);
+  await saver.save(1, "due_date", null, "2026-10-17");
+  assert.ok(log.includes('send {"due_date":null}'));
 });
 
 test("AI提案の起動依頼は一度だけ受け取る", () => {

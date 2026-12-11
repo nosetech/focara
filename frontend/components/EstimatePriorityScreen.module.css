@@ -182,6 +182,38 @@
   background: var(--accent);
 }
 
+/* 期限切れ: 左の線と薄い背景で示す(文字の「期限切れ」も併せて出す) */
+.row[data-overdue]::before,
+.mobileRow[data-overdue]::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--danger);
+}
+
+.row[data-overdue],
+.mobileRow[data-overdue] {
+  background: color-mix(in oklab, var(--danger) 7%, transparent);
+}
+
+.overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+  font-weight: 700;
+}
+
+div.overdue {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -344,6 +376,85 @@
   color: var(--ink3);
 }
 
+.due {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dueBox {
+  position: relative;
+}
+
+.dueBox input {
+  display: block;
+  width: 136px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono), monospace;
+  font-size: 12.5px;
+  padding: 0 6px 0 8px;
+  cursor: pointer;
+}
+
+.dueBox input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.row[data-overdue] .dueBox input,
+.dueBox[data-overdue] input {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* 未設定のときは、ブラウザ標準の「年/月/日」の上に「期限」を重ねる */
+.duePlaceholder {
+  position: absolute;
+  inset: 1px 30px 1px 1px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 8px;
+  background: var(--surface);
+  color: var(--ink3);
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+.dueBox input:focus + .duePlaceholder {
+  display: none;
+}
+
+.dueClear,
+.dueSpacer {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.dueClear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink3);
+}
+
+.dueClear:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
 .chips {
   flex: none;
   display: flex;
@@ -420,7 +531,8 @@
   text-align: left;
 }
 
-.mobileRow[data-unset]::before {
+.mobileRow[data-unset]::before,
+.mobileRow[data-overdue]::before {
   top: 12px;
   bottom: 12px;
 }
@@ -453,6 +565,14 @@
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
+}
+
+.pills > span[data-overdue] {
+  gap: 4px;
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .pills > span[data-unset] {
@@ -717,6 +837,54 @@
 .sheetEstimate .estimate span {
   font-size: 14px;
   color: var(--ink2);
+}
+
+.dueLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.sheetDue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheetDue .dueBox {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheetDue input {
+  width: 100%;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 16px;
+  padding: 0 10px 0 12px;
+}
+
+.sheetDue .duePlaceholder {
+  right: 36px;
+  border-radius: 9px;
+  gap: 6px;
+  padding-left: 12px;
+  background: var(--bg);
+  font-size: 15px;
+}
+
+.sheetDue > button {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
 }
 
 .sheetActions {

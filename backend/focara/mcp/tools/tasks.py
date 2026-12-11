@@ -47,6 +47,9 @@ class TaskInput(BaseModel):
         ),
     )
     scheduled_date: date | None = Field(default=None, description="予定日。" + _DATE_NOTE)
+    due_date: date | None = Field(
+        default=None, description="対応期限(いつまでに対応するか)。" + _DATE_NOTE
+    )
     time_slot: Literal["morning", "afternoon", "evening"] | None = Field(
         default=None,
         description=(
@@ -81,6 +84,7 @@ class RegisteredTask(BaseModel):
     source: str = Field(description="登録元(AI 登録は ai)")
     project_id: int | None = None
     scheduled_date: str | None = None
+    due_date: str | None = None
     time_slot: str | None = Field(default=None, description="時間帯(予定時刻から自動で決まる)")
     fixed_at: str | None = None
     fixed_end_at: str | None = None
@@ -138,6 +142,7 @@ def register(server: MCPServer, api: FocaraApi) -> None:
         title: Title,
         memo: str | None = None,
         scheduled_date: date | None = None,
+        due_date: date | None = None,
         time_slot: Literal["morning", "afternoon", "evening"] | None = None,
         fixed_at: AwareDatetime | None = None,
         fixed_end_at: AwareDatetime | None = None,
@@ -148,6 +153,7 @@ def register(server: MCPServer, api: FocaraApi) -> None:
         """focara にタスクを1件登録する(登録元は AI として記録され、人があとで確認・取り消せる)。
 
         ステータスは inbox で登録され、人が整理画面で仕分ける。削除・取り消しはできない。
+        scheduled_date は着手する予定日、due_date は対応期限(締め切り)。
         日付は YYYY-MM-DD、日時は ISO 8601 でオフセット付き(例: 2026-12-05T10:00:00+09:00)で渡す。
         予定時刻(fixed_at)をつけた枠(朝・午後・夜)は開始時刻から自動で決まるため time_slot は不要。
         カレンダーなど外部データ由来のタスクは、重複登録を後から検出できるよう memo の末尾に
@@ -158,6 +164,7 @@ def register(server: MCPServer, api: FocaraApi) -> None:
             title=title,
             memo=memo,
             scheduled_date=scheduled_date,
+            due_date=due_date,
             time_slot=time_slot,
             fixed_at=fixed_at,
             fixed_end_at=fixed_end_at,

@@ -196,3 +196,30 @@ async def test_no_delete_tool() -> None:
         names = {t.name for t in (await client.list_tools()).tools}
     assert {"search_tasks", "get_task", "update_task", "transition_task"} <= names
     assert not [n for n in names if "delete" in n or "remove" in n]
+
+
+@pytest.mark.anyio
+async def test_update_task_sets_and_clears_due_date(engine) -> None:
+    tid = _add(engine)
+    result = await _call("update_task", {"task_id": tid, "due_date": "2026-12-20"})
+    assert not result.is_error, _text(result)
+    assert result.structured_content["due_date"] == "2026-12-20"
+    assert (await _search())["tasks"][0]["due_date"] == "2026-12-20"
+    cleared = await _call("update_task", {"task_id": tid, "clear_fields": ["due_date"]})
+    assert not cleared.is_error, _text(cleared)
+    assert cleared.structured_content["due_date"] is None
+
+
+@pytest.mark.anyio
+async def test_update_habit_child_due_date_is_allowed(engine) -> None:
+    with Session(engine) as s:
+        habit = Habit(
+            title="習慣", recurrence_type="weekly", recurrence_weekdays=1, start_date="2026-12-01"
+        )
+        s.add(habit)
+        s.commit()
+        habit_id = habit.id
+    tid = _add(engine, habit_id=habit_id, scheduled_date="2026-12-05")
+    result = await _call("update_task", {"task_id": tid, "due_date": "2026-12-20"})
+    assert not result.is_error, _text(result)
+    assert result.structured_content["due_date"] == "2026-12-20"
