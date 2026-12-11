@@ -5,11 +5,19 @@ export interface EstimateTask extends InboxTask {
   habit_id?: number | null;
 }
 
-export type EstimateField = "priority" | "estimate_minutes";
+/** 一覧の行内で編集できる項目と、その値の型 */
+export interface EstimateValues {
+  priority: number | null;
+  estimate_minutes: number | null;
+  due_date: string | null;
+}
+
+export type EstimateField = keyof EstimateValues;
 
 export const FIELD_LABEL: Record<EstimateField, string> = {
   priority: "優先度",
   estimate_minutes: "見積",
+  due_date: "対応期限",
 };
 
 export const QUICK_ESTIMATES = [
@@ -27,7 +35,7 @@ export const isEstimateTarget = (t: {
   habit_id?: number | null;
 }) => TARGET_STATUSES.includes(t.status) && t.habit_id == null;
 
-/** 優先度か見積のどちらかが未設定。見積の 0 分は未設定として扱う。 */
+/** 優先度か見積のどちらかが未設定。見積の 0 分は未設定として扱う。対応期限は任意なので見ない。 */
 export const isUnset = (t: {
   priority?: number | null;
   estimate_minutes?: number | null;
@@ -74,7 +82,7 @@ export function mergeView(
   return [...kept, ...matching.filter((id) => !seen.has(id))];
 }
 
-type Value = number | null;
+type Value = EstimateValues[EstimateField];
 
 interface Pending {
   count: number;
@@ -88,7 +96,7 @@ interface Pending {
  * 失敗して後続の保存がなければ、最後に保存できた値へ戻す。
  */
 export function createFieldSaver(hooks: {
-  send: (id: number, patch: Partial<Record<EstimateField, Value>>) => unknown;
+  send: (id: number, patch: Partial<EstimateValues>) => unknown;
   apply: (id: number, field: EstimateField, value: Value) => void;
   saving: (id: number, saving: boolean) => void;
   failed: (id: number, field: EstimateField) => void;
@@ -98,7 +106,12 @@ export function createFieldSaver(hooks: {
   const pending = new Map<number, Map<EstimateField, Pending>>();
 
   return {
-    save(id: number, field: EstimateField, value: Value, current: Value) {
+    save<F extends EstimateField>(
+      id: number,
+      field: F,
+      value: EstimateValues[F],
+      current: EstimateValues[F],
+    ) {
       const fields = pending.get(id) ?? new Map<EstimateField, Pending>();
       pending.set(id, fields);
       const p = fields.get(field) ?? {
@@ -142,7 +155,8 @@ export function createFieldSaver(hooks: {
       const fields = pending.get(task.id);
       if (!fields) return task;
       const out = { ...task };
-      for (const [field, p] of fields) out[field] = p.latest;
+      for (const [field, p] of fields)
+        Object.assign(out, { [field]: p.latest });
       return out;
     },
   };

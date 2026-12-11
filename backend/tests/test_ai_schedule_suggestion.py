@@ -439,3 +439,11 @@ def test_run_validates_with_current_time(now, day, slot, ok):
     assert (len(result["suggestions"]) == 1) is ok
     # プロンプトにも実行時点の今日・枠を渡す
     assert f'"now": "{now.isoformat(timespec="minutes")}"' in provider.calls[0].prompt
+
+
+def test_job_targets_include_due_date(client, engine):
+    _task(client, title="期限あり", due_date=str(TOMORROW))
+    _task(client, title="期限なし")
+    res = client.post("/api/ai/suggestions/schedule")
+    targets = _job(engine, res.json()["job_id"]).params["targets"]
+    assert [t["due_date"] for t in targets] == [TOMORROW.isoformat(), None]

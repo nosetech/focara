@@ -17,6 +17,7 @@ const t = (id: number, o: Partial<InboxTask> = {}): InboxTask => ({
   project_id: null,
   priority: null,
   estimate_minutes: null,
+  due_date: null,
   created_at: "2026-10-14T00:00:00Z",
   ...o,
 });
@@ -70,7 +71,13 @@ test("優先度・見積の未設定で絞り込めるのは見積・優先度�
   const f = { ...DEFAULT_FILTERS, pri: "none", est: "none" };
   assert.deepEqual(effectiveFilters("estimate", f), f);
   assert.deepEqual(effectiveFilters("inbox", f), DEFAULT_FILTERS);
-  const base = { title: "", status: "inbox", project_id: null, created_at: "" };
+  const base = {
+    title: "",
+    status: "inbox",
+    project_id: null,
+    due_date: null,
+    created_at: "",
+  };
   const tasks = [
     { ...base, id: 1, priority: null, estimate_minutes: null },
     { ...base, id: 2, priority: null, estimate_minutes: 15 },
@@ -80,4 +87,25 @@ test("優先度・見積の未設定で絞り込めるのは見積・優先度�
     filterInbox(tasks, f, () => "").map((t) => t.id),
     [1],
   );
+});
+
+test("期限順は期限が近い順で、期限なしは末尾", () => {
+  const tasks = [
+    t(1),
+    t(2, { due_date: "2026-10-20" }),
+    t(3, { due_date: "2026-10-12" }),
+    t(4),
+  ];
+  assert.deepEqual(
+    filterInbox(tasks, { ...DEFAULT_FILTERS, sort: "due" }, () => "").map(
+      (x) => x.id,
+    ),
+    [3, 2, 1, 4],
+  );
+});
+
+test("期限順は「見積・優先度」画面だけで有効", () => {
+  const f = { ...DEFAULT_FILTERS, sort: "due" };
+  assert.equal(effectiveFilters("estimate", f).sort, "due");
+  assert.equal(effectiveFilters("inbox", f).sort, "default");
 });

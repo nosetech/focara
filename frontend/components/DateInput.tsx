@@ -6,6 +6,9 @@ interface Props {
   /** 日付入力に付けるクラス(親の行レイアウトに合わせる) */
   inputClassName?: string;
   "aria-label": string;
+  id?: string;
+  clearLabel?: string;
+  "aria-describedby"?: string;
 }
 
 /**
@@ -17,11 +20,16 @@ export function DateInput({
   onChange,
   inputClassName,
   "aria-label": ariaLabel,
+  id,
+  clearLabel = "日付をクリア",
+  "aria-describedby": describedBy,
 }: Props) {
   return (
     <>
       <input
         type="date"
+        id={id}
+        aria-describedby={describedBy}
         className={inputClassName}
         value={value}
         aria-label={ariaLabel}
@@ -31,7 +39,7 @@ export function DateInput({
         <button
           type="button"
           className={styles.clear}
-          aria-label="日付をクリア"
+          aria-label={clearLabel}
           onClick={() => onChange("")}
         >
           クリア

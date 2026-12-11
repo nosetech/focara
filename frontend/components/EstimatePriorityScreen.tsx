@@ -23,7 +23,10 @@ import {
   summarize,
   type EstimateField,
   type EstimateTask,
+  type EstimateValues,
 } from "@/lib/estimate";
+import { formatDue, isOverdue } from "@/lib/due";
+import { toDateParam } from "@/lib/run";
 import {
   PRIORITIES,
   filterInbox,
@@ -32,6 +35,7 @@ import {
 } from "@/lib/inbox";
 import { useOrganize } from "./OrganizeContext";
 import { TASK_ADDED_EVENT } from "./QuickAdd";
+import { WarnIcon } from "./WarnIcon";
 import { TaskDetailHost, useIsDesktop } from "./TaskDetailHost";
 import { useTaskDetailSync } from "./useTaskDetailSync";
 import styles from "./EstimatePriorityScreen.module.css";
@@ -51,6 +55,7 @@ const KEY_HINTS = [
   { keys: ["J", "K"], label: "移動" },
   { keys: ["1", "2", "3"], label: "高・中・低（もう一度で解除）" },
   { keys: ["E"], label: "見積を入力" },
+  { keys: ["D"], label: "期限を入力" },
   { keys: ["Enter"], label: "詳細を開く · 入力中は保存して次の行へ" },
   { keys: ["Esc"], label: "入力を抜ける" },
 ];
@@ -118,6 +123,22 @@ function SaveStatus({ saving, error }: { saving: boolean; error: boolean }) {
   );
 }
 
+const CalendarIcon = ({ size }: { size: number }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+    <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+  </svg>
+);
+
 function PrioritySegments({
   value,
   large,
@@ -174,7 +195,7 @@ function QuickChips({
   );
 }
 
-/** 整理画面の「見積・優先度」。未完了タスクの優先度と作業時間見積を一覧のまま設定する。 */
+/** 整理画面の「見積・優先度」。未完了タスクの優先度・作業時間見積・対応期限を一覧のまま設定する。 */
 export function EstimatePriorityScreen() {
   const { filters, clearFilters, projects, refreshCounts, showToast } =
     useOrganize();
@@ -195,6 +216,7 @@ export function EstimatePriorityScreen() {
   const tasksRef = useRef<EstimateTask[]>([]);
   const viewKey = useRef("");
   const estInputs = useRef(new Map<number, HTMLInputElement>());
+  const dueInputs = useRef(new Map<number, HTMLInputElement>());
   const rowEls = useRef(new Map<number, HTMLElement>());
 
   const projectName = useCallback(
@@ -300,8 +322,13 @@ export function EstimatePriorityScreen() {
   const sheetAt = desktop ? -1 : rows.findIndex((t) => t.id === sheetId);
   const sheetTask = sheetAt < 0 ? null : rows[sheetAt];
   const summary = useMemo(() => summarize(tasks), [tasks]);
+  const today = toDateParam(new Date());
 
-  const save = (id: number, field: EstimateField, value: number | null) => {
+  const save = <F extends EstimateField>(
+    id: number,
+    field: F,
+    value: EstimateValues[F],
+  ) => {
     const t = tasksRef.current.find((x) => x.id === id);
     if (!t) return;
     setErrors((e) => ({ ...e, [id]: false }));
@@ -332,6 +359,19 @@ export function EstimatePriorityScreen() {
   const pickEstimate = (t: EstimateTask, v: number) => {
     setDraft(t.id, null);
     save(t.id, "estimate_minutes", t.estimate_minutes === v ? null : v);
+  };
+
+  const pickDue = (t: EstimateTask, v: string) =>
+    save(t.id, "due_date", v || null);
+
+  const focusDue = (id: number) => {
+    const el = dueInputs.current.get(id);
+    el?.focus();
+    try {
+      el?.showPicker();
+    } catch {
+      // 日付の選択画面を開けないブラウザでは、フォーカスだけにする
+    }
   };
 
   const draftOf = (t: EstimateTask) =>
@@ -392,6 +432,9 @@ export function EstimatePriorityScreen() {
       } else if (k === "e") {
         e.preventDefault();
         focusEstimate(rows[at].id);
+      } else if (k === "d") {
+        e.preventDefault();
+        focusDue(rows[at].id);
       } else if (k === "enter" && !el?.closest("button, a")) {
         e.preventDefault();
         setSelId(rows[at].id);
@@ -554,6 +597,7 @@ export function EstimatePriorityScreen() {
                   }}
                   className={styles.row}
                   data-unset={isUnset(t) ? "" : undefined}
+                  data-overdue={isOverdue(t.due_date, today) ? "" : undefined}
                   data-focused={i === at ? "" : undefined}
                   data-selected={selId === t.id ? "" : undefined}
                   data-narrow={current ? "" : undefined}
@@ -569,6 +613,12 @@ export function EstimatePriorityScreen() {
                     </button>
                     <div className={styles.sub}>
                       <span>{subLine(t)}</span>
+                      {isOverdue(t.due_date, today) && (
+                        <span className={styles.overdue}>
+                          <WarnIcon />
+                          期限切れ
+                        </span>
+                      )}
                       <SaveStatus
                         saving={!!saving[t.id]}
                         error={!!errors[t.id]}
@@ -602,6 +652,59 @@ export function EstimatePriorityScreen() {
                     />
                     <span>分</span>
                   </label>
+                  <div className={styles.due}>
+                    <div className={styles.dueBox}>
+                      <input
+                        ref={(el) => {
+                          if (el) dueInputs.current.set(t.id, el);
+                          else dueInputs.current.delete(t.id);
+                        }}
+                        type="date"
+                        value={t.due_date ?? ""}
+                        aria-label={`「${t.title}」の対応期限${
+                          t.due_date
+                            ? `（${formatDue(t.due_date)}${
+                                isOverdue(t.due_date, today) ? "・期限切れ" : ""
+                              }）`
+                            : "（未設定）"
+                        }`}
+                        onChange={(e) => pickDue(t, e.target.value)}
+                        onFocus={() => setFocus(i)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape" || e.key === "Enter")
+                            e.currentTarget.blur();
+                        }}
+                      />
+                      {!t.due_date && (
+                        <span className={styles.duePlaceholder} aria-hidden>
+                          <CalendarIcon size={12} />
+                          期限
+                        </span>
+                      )}
+                    </div>
+                    {t.due_date ? (
+                      <button
+                        className={styles.dueClear}
+                        aria-label={`「${t.title}」の期限を解除`}
+                        title="期限を解除"
+                        onClick={() => pickDue(t, "")}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    ) : (
+                      <span className={styles.dueSpacer} aria-hidden="true" />
+                    )}
+                  </div>
                   <div
                     role="group"
                     aria-label="見積のクイック選択"
@@ -618,6 +721,7 @@ export function EstimatePriorityScreen() {
                   <button
                     className={styles.mobileRow}
                     data-unset={isUnset(t) ? "" : undefined}
+                    data-overdue={isOverdue(t.due_date, today) ? "" : undefined}
                     data-selected={sheetId === t.id ? "" : undefined}
                     onClick={() => setSheetId(t.id)}
                   >
@@ -632,6 +736,15 @@ export function EstimatePriorityScreen() {
                       <span data-unset={!t.estimate_minutes ? "" : undefined}>
                         {formatEstimate(t.estimate_minutes) || "見積 未設定"}
                       </span>
+                      {t.due_date &&
+                        (isOverdue(t.due_date, today) ? (
+                          <span data-overdue="">
+                            <WarnIcon />
+                            期限切れ {formatDue(t.due_date)}
+                          </span>
+                        ) : (
+                          <span>期限 {formatDue(t.due_date)}</span>
+                        ))}
                       <SaveStatus
                         saving={!!saving[t.id]}
                         error={!!errors[t.id]}
@@ -780,6 +893,43 @@ export function EstimatePriorityScreen() {
                 <span className={styles.note}>分単位で入力</span>
               </div>
             </div>
+            <div className={styles.field}>
+              <div className={styles.dueLabel}>
+                <label htmlFor="estimate-sheet-due">対応期限</label>
+                <span className={styles.note}>任意</span>
+              </div>
+              <div className={styles.sheetDue}>
+                <div
+                  className={styles.dueBox}
+                  data-overdue={
+                    isOverdue(sheetTask.due_date, today) ? "" : undefined
+                  }
+                >
+                  <input
+                    id="estimate-sheet-due"
+                    key={sheetTask.id}
+                    type="date"
+                    value={sheetTask.due_date ?? ""}
+                    onChange={(e) => pickDue(sheetTask, e.target.value)}
+                  />
+                  {!sheetTask.due_date && (
+                    <span className={styles.duePlaceholder} aria-hidden>
+                      <CalendarIcon size={15} />
+                      期限を選ぶ
+                    </span>
+                  )}
+                </div>
+                {sheetTask.due_date && (
+                  <button onClick={() => pickDue(sheetTask, "")}>解除</button>
+                )}
+              </div>
+              {sheetTask.due_date && isOverdue(sheetTask.due_date, today) && (
+                <div className={styles.overdue}>
+                  <WarnIcon />
+                  期限切れです（{formatDue(sheetTask.due_date)}）
+                </div>
+              )}
+            </div>
             <button
               className={styles.link}
               onClick={() => {
@@ -817,6 +967,7 @@ export function EstimatePriorityScreen() {
             ? {
                 priority: current.priority,
                 estimate_minutes: current.estimate_minutes,
+                due_date: current.due_date,
               }
             : undefined
         }

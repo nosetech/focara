@@ -32,6 +32,7 @@ ClearableField = Literal[
     "priority",
     "estimate_minutes",
     "scheduled_date",
+    "due_date",
     "time_slot",
     "fixed_at",
     "fixed_end_at",
@@ -47,6 +48,7 @@ class TaskSummary(BaseModel):
     title: str
     status: str
     scheduled_date: str | None = None
+    due_date: str | None = Field(default=None, description="対応期限(YYYY-MM-DD)")
     time_slot: str | None = Field(default=None, description="morning / afternoon / evening")
     fixed_at: str | None = Field(default=None, description="予定時刻(開始)")
     project_id: int | None = None
@@ -149,6 +151,7 @@ def register(server: MCPServer, api: FocaraApi) -> None:
         priority: int | None = None,
         estimate_minutes: Annotated[int | None, Field(ge=0)] = None,
         scheduled_date: Annotated[date | None, Field(description="予定日(YYYY-MM-DD)")] = None,
+        due_date: Annotated[date | None, Field(description="対応期限(YYYY-MM-DD)")] = None,
         time_slot: TimeSlot | None = None,
         fixed_at: Annotated[
             AwareDatetime | None, Field(description="予定時刻(ISO 8601、オフセット付き)")
@@ -173,6 +176,7 @@ def register(server: MCPServer, api: FocaraApi) -> None:
             "priority": priority,
             "estimate_minutes": estimate_minutes,
             "scheduled_date": scheduled_date.isoformat() if scheduled_date else None,
+            "due_date": due_date.isoformat() if due_date else None,
             "time_slot": time_slot,
             "fixed_at": fixed_at.isoformat() if fixed_at else None,
             "fixed_end_at": fixed_end_at.isoformat() if fixed_end_at else None,

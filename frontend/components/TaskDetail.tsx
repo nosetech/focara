@@ -31,6 +31,8 @@ import {
   type TaskProperty,
 } from "@/lib/taskDetail";
 import { formatDuration } from "@/lib/duration";
+import { dueWarning } from "@/lib/due";
+import { WarnIcon } from "./WarnIcon";
 import { DateInput } from "./DateInput";
 import { MarkdownView } from "./MarkdownView";
 import { DetailResizeHandle } from "./DetailResizeHandle";
@@ -48,6 +50,7 @@ interface TaskData {
   estimate_minutes: number | null;
   memo: string | null;
   scheduled_date: string | null;
+  due_date: string | null;
   time_slot: TimeSlot | null;
   fixed_at: string | null;
   fixed_end_at: string | null;
@@ -106,6 +109,7 @@ export interface AiPending {
 export interface ListValues {
   priority: number | null;
   estimate_minutes: number | null;
+  due_date: string | null;
 }
 
 export function TaskDetail({
@@ -143,6 +147,7 @@ export function TaskDetail({
   const [newProject, setNewProject] = useState<string | null>(null);
   const [slot, setSlot] = useState<TimeSlot | null>(null);
   const [dayType, setDayType] = useState<DayType | null>(null);
+  const [due, setDue] = useState("");
   const [priority, setPriority] = useState<number | null>(null);
   const [estimate, setEstimate] = useState("");
   const estimateSaved = useRef("");
@@ -223,6 +228,7 @@ export function TaskDetail({
       setProjects(projs);
       setSlot(task.time_slot);
       setDayType(task.day_type);
+      setDue(task.due_date ?? "");
       setPriority(task.priority);
       estimateSaved.current =
         task.estimate_minutes == null ? "" : String(task.estimate_minutes);
@@ -252,6 +258,7 @@ export function TaskDetail({
 
   const listPriority = listValues?.priority;
   const listEstimate = listValues?.estimate_minutes;
+  const listDue = listValues?.due_date;
   const ready = load.state === "ready";
   useEffect(() => {
     if (!ready || listPriority === undefined) return;
@@ -263,6 +270,11 @@ export function TaskDetail({
     estimateSaved.current = listEstimate == null ? "" : String(listEstimate);
     setEstimate(estimateSaved.current);
   }, [ready, listEstimate]);
+  useEffect(() => {
+    if (!ready || listDue === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDue(listDue ?? "");
+  }, [ready, listDue]);
 
   /** 保存を1件実行する。同じ name の保存は失敗時に再試行用として最新のものだけ残す。 */
   const run = useCallback((name: string, fn: () => Promise<void>) => {
@@ -452,6 +464,13 @@ export function TaskDetail({
         throw e;
       }
     });
+  };
+
+  const warning = dueWarning(fixed.date, due);
+
+  const saveDue = (next: string) => {
+    setDue(next);
+    void patchTask("due", { due_date: next || null });
   };
 
   /** 日付・予定時刻を保存する。時刻があれば日時予定、無ければ日付だけを保存する。 */
@@ -1113,6 +1132,34 @@ export function TaskDetail({
                       saveFixed(withDate(fixed, date))
                     }
                   />
+                </div>
+
+                <div className={styles.dueItem}>
+                  <div className={styles.dueRow}>
+                    <label className={styles.itemLabel} htmlFor="task-due">
+                      対応期限
+                    </label>
+                    <DateInput
+                      id="task-due"
+                      inputClassName={`${styles.input} ${styles.mono} ${styles.grow}`}
+                      value={due}
+                      aria-label="対応期限"
+                      aria-describedby={warning ? "task-due-warn" : undefined}
+                      clearLabel="対応期限をクリア"
+                      onChange={saveDue}
+                    />
+                    {!due && <span className={styles.optional}>任意</span>}
+                  </div>
+                  {warning && (
+                    <div
+                      id="task-due-warn"
+                      role="note"
+                      className={styles.dueWarn}
+                    >
+                      <WarnIcon size={13} />
+                      <span>{warning}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className={`${styles.item} ${styles.tall}`}>

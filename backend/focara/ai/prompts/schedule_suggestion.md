@@ -21,7 +21,8 @@
   - `fixed_at` / `fixed_date` / `fixed_slot`: 予定時刻があるタスクは、日付を `fixed_date`、枠を `fixed_slot` にする(変えてはいけない)。
   - `wait_condition` / `wait_until`: 条件待ち。`wait_until` があればその日時より後の枠にする。条件だけの場合は、急がない枠に置く。
   - `day_type`: `weekday` は平日、`holiday` は休日にだけ置ける。null はどちらでもよい。
-  - `date_properties`: 日付型のプロパティ(「期限」「締切」など)。期限らしいものがあれば、その日までに置く。
+  - `due_date`: 対応期限。この日付を過ぎない日付(期限当日まで)に置く。null は期限なし。すでに過ぎている場合は、できるだけ早い枠に置く。
+  - `date_properties`: 日付型のプロパティ(「期限」「締切」など)。期限らしいものがあれば、その日までに置く。ただし `due_date` があるタスクは `due_date` を優先する。
   - `scheduled_date` / `time_slot`: 現在の設定(未設定・過去日のことがある)。
 - `existing`: 期間内にすでに割り当て済みのタスクの、日付・枠ごとの件数と見積合計(分)、予定時刻つきの予定。
 

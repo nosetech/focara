@@ -304,3 +304,26 @@ def test_migration_0018_adds_source_as_user(tmp_path):
         assert "source" not in cols and "ai_reviewed_at" not in cols
         assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
     engine.dispose()
+
+
+def test_migration_0019_adds_due_date_as_null(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0018")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, source, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', 'user', '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+    upgrade_db(engine)
+    with Session(engine) as s:
+        assert s.query(Task).one().due_date is None
+        assert s.query(TaskProperty).one().key == "k"
+    command.downgrade(make_alembic_config(engine), "0018")
+    with engine.connect() as c:
+        cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
+        assert "due_date" not in cols
+        assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
+    engine.dispose()
