@@ -9,14 +9,14 @@ DEFAULT_PROCESS_NAME = "focara-backend"
 logger = logging.getLogger(__name__)
 
 
-def resolve_process_name() -> str:
+def resolve_process_name(env_name: str = ENV_NAME, default: str = DEFAULT_PROCESS_NAME) -> str:
     """未設定なら既定名、空文字なら空(上書きしない)を返す。"""
-    return os.environ.get(ENV_NAME, DEFAULT_PROCESS_NAME)
+    return os.environ.get(env_name, default)
 
 
-def apply_process_name() -> None:
+def apply_process_name(env_name: str = ENV_NAME, default: str = DEFAULT_PROCESS_NAME) -> None:
     """プロセス名を設定する。できなくても起動は続ける。"""
-    name = resolve_process_name()
+    name = resolve_process_name(env_name, default)
     if not name:
         return
     try:

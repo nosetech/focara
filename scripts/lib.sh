@@ -11,6 +11,8 @@ for k, v in {
     "INSTANCE": c.instance,
     "BACKEND_PORT": c.backend.port,
     "FRONTEND_PORT": c.frontend.port,
+    "MCP_PORT": c.mcp.http.port,
+    "MCP_PATH": c.mcp.http.path,
     "LOG_DIR": c.log.dir,
 }.items():
     print(f"{k}={shlex.quote(str(v))}")
@@ -79,6 +81,7 @@ ensure_frontend_build() {
 # (起動スクリプトでは backend 自身が環境変数から読む。下は plist の生成と dev-instance.sh 用)
 backend_process_name() { echo "${BACKEND_PROCESS_NAME-focara-backend}"; }
 frontend_process_name() { echo "${FRONTEND_PROCESS_NAME-focara-frontend}"; }
+mcp_process_name() { echo "${MCP_PROCESS_NAME-focara-mcp}"; }
 
 # プロセス名を設定するスクリプトを事前読み込みする NODE_OPTIONS(既存の値は残して追記する)
 frontend_node_options() {
@@ -104,6 +107,40 @@ start_backend() {
     cd "$ROOT/backend"
     nohup "$py" -m focara.main >>"$LOG_DIR/backend.log" 2>&1 &
     echo $! >"$(pid_file backend)"
+  )
+}
+
+# MCP の bind 先・認証トークンの組み合わせを検証する(不正なら失敗終了)。
+# バックグラウンド起動・launchd 登録で黙って落ちないよう、起動前にここで検出する。
+check_mcp_config() {
+  local py="$ROOT/backend/.venv/bin/python"
+  (cd "$ROOT/backend" && "$py" -c 'from focara.config import ConfigError
+from focara.mcp.http import resolve_bind
+import sys
+try:
+    resolve_bind()
+except ConfigError as e:
+    print(f"MCP サーバーを起動できません: {e}", file=sys.stderr)
+    sys.exit(1)') || exit 1
+}
+
+# load_config 済みであること。MCP サーバー(Streamable HTTP)をバックグラウンドで起動する。
+# bind 先は LAN_IP / TAILSCALE_IP、認証トークンは MCP_AUTH_TOKEN(どちらも環境変数)。
+# 不正な組み合わせ(両方指定・トークン未設定の公開)は、バックグラウンドで黙って落ちないよう
+# 起動前にここで検出して失敗する。
+start_mcp() {
+  guard_start mcp
+  mkdir -p "$LOG_DIR"
+  local py="$ROOT/backend/.venv/bin/python"
+  if [ ! -x "$py" ]; then
+    echo "backend/.venv がありません。backend で uv sync を実行してください" >&2
+    exit 1
+  fi
+  check_mcp_config
+  (
+    cd "$ROOT/backend"
+    nohup "$py" -m focara.mcp --transport http >>"$LOG_DIR/mcp.log" 2>&1 &
+    echo $! >"$(pid_file mcp)"
   )
 }
 

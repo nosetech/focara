@@ -25,6 +25,7 @@ const t = (id: number, o: Partial<ProjectTask> = {}): ProjectTask => ({
   project_id: 1,
   priority: null,
   estimate_minutes: null,
+  due_date: null,
   created_at: "2026-10-14T00:00:00Z",
   project_order: null,
   scheduled_date: null,

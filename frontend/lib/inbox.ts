@@ -5,6 +5,8 @@ export interface InboxTask {
   project_id: number | null;
   priority: number | null;
   estimate_minutes: number | null;
+  /** 対応期限(YYYY-MM-DD) */
+  due_date: string | null;
   created_at: string;
 }
 
@@ -58,7 +60,7 @@ export function formatAdded(iso: string): string {
 
 /**
  * 画面で有効な絞り込みにする。ステータスはプロジェクト画面だけ(他の画面はステータス単位で取得済み)、
- * 「未設定」(優先度・見積)は「見積・優先度」画面だけ。
+ * 「未設定」(優先度・見積)と期限順の並びは「見積・優先度」画面だけ。
  */
 export function effectiveFilters(
   screen: string,
@@ -66,7 +68,12 @@ export function effectiveFilters(
 ): OrganizeFilters {
   const out = screen === "projects" ? f : { ...f, status: "" };
   if (screen === "estimate") return out;
-  return { ...out, est: "", pri: out.pri === "none" ? "" : out.pri };
+  return {
+    ...out,
+    est: "",
+    pri: out.pri === "none" ? "" : out.pri,
+    sort: out.sort === "due" ? "default" : out.sort,
+  };
 }
 
 /** 絞り込みと並び替え。並び替えは安定(同値は追加順のまま)。 */
@@ -94,6 +101,11 @@ export function filterInbox<T extends InboxTask>(
     l.sort(
       (a, b) =>
         (a.estimate_minutes ?? Infinity) - (b.estimate_minutes ?? Infinity),
+    );
+  else if (f.sort === "due")
+    // 期限なしは末尾
+    l.sort((a, b) =>
+      (a.due_date ?? "9999-99-99").localeCompare(b.due_date ?? "9999-99-99"),
     );
   else if (f.sort === "project")
     l.sort((a, b) =>

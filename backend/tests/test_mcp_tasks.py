@@ -163,3 +163,18 @@ async def test_tool_schemas_and_no_delete_tools() -> None:
     assert "fixed_at" in items["properties"]
     assert "ISO 8601" in tools["create_task"].description
     assert "出典" in tools["create_task"].description
+
+
+@pytest.mark.anyio
+async def test_create_task_and_tasks_accept_due_date(engine) -> None:
+    one = await _call("create_task", {"title": "a", "due_date": "2026-12-20"})
+    assert not one.is_error, _text(one)
+    assert one.structured_content["due_date"] == "2026-12-20"
+    many = await _call("create_tasks", {"tasks": [{"title": "b", "due_date": "2026-12-21"}]})
+    assert not many.is_error, _text(many)
+    assert many.structured_content["results"][0]["task"]["due_date"] == "2026-12-21"
+    with Session(engine) as s:
+        assert [t.due_date for t in s.query(Task).order_by(Task.id)] == [
+            "2026-12-20",
+            "2026-12-21",
+        ]

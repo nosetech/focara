@@ -5,13 +5,14 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 ## 構成
 
 - focara の REST API(`/api/*`)を呼ぶ薄いプロセスです。DB には直接アクセスせず、ビジネスルールは API 側に一本化します。
-- トランスポートは **stdio** です。MCP クライアントがローカルPC上でサブプロセスとして起動します。
+- トランスポートは **stdio**(既定)と **Streamable HTTP** です。stdio は MCP クライアントがローカルPC上でサブプロセスとして起動します。HTTP は別PCのクライアントから URL で接続します(「HTTP(リモート接続)」参照)。
 - 実装は `backend/focara/mcp/`(MCP Python SDK 2.x の `MCPServer`。1.x の `FastMCP` に相当)。
   - `api_client.py`: focara API を呼ぶ HTTP クライアント(`httpx`)。API のエラー(4xx/5xx)・接続失敗・タイムアウトは `FocaraApiError`(MCP の `ToolError`)にし、AI が読んで直せるメッセージ(HTTP ステータス・メソッド・パス、検証エラーの項目ごとの内容、対処方法)で返します。
   - `server.py`: ツールを登録したサーバーを組み立てます。
+  - `http.py` / `auth.py`: HTTP 起動(bind 先の解決、Host/Origin 検証、Bearer 認証ミドルウェア)。
   - `tools/`: ツール。用途ごとにモジュールを分け、各モジュールの `register(server, api)` を `tools/__init__.py` の `TOOL_MODULES` に追加します。入力は型注釈、出力は pydantic モデルの戻り値型で宣言し、MCP の入出力スキーマにします。
 - Googleカレンダーなど外部データの読み取りは AI 側のコネクタで行います。focara にはカレンダー同期や OAuth を作りません。
-- 認証は設けません(focara は `127.0.0.1` bind のローカル運用のため)。リモートの MCP クライアント(HTTP トランスポート)対応は、必要になった時点で別途検討します。
+- stdio に認証は設けません(ローカルのサブプロセスのため)。HTTP は Bearer トークン認証が必須です。
 
 ## ツール
 
@@ -39,12 +40,12 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 
 - `search_tasks`
   - 入力(すべて任意・AND 結合): `keyword`(タイトル・メモの部分一致)、`status`、`project_id`、`scheduled_from` / `scheduled_to`(予定日の範囲。YYYY-MM-DD、両端を含む)、`source`(`user` / `ai`)、`limit`(既定 50、最大 200)。
-  - 出力: `tasks`(id・title・status・scheduled_date・time_slot・fixed_at・project_id・project_name・priority・estimate_minutes・source)、`count`、`truncated`(上限を超えて残りがあれば `true`)。メモなどの詳細は `get_task` で取得します。
+  - 出力: `tasks`(id・title・status・scheduled_date・due_date・time_slot・fixed_at・project_id・project_name・priority・estimate_minutes・source)、`count`、`truncated`(上限を超えて残りがあれば `true`)。メモなどの詳細は `get_task` で取得します。
 - `get_task`: 入力は `task_id`。出力は上記に加え、メモ全文・待ち条件・`habit_id`・`ai_reviewed_at`・`created_at` / `updated_at`。
-- `update_task`: タイトル・メモ・優先度・見積もり(分)・予定日・時間帯・予定時刻(開始・終了)・プロジェクトを部分更新します。指定した項目だけが変わり、未指定は変更されません。空(null)に戻したい項目は `clear_fields` に列挙します。同じ項目を更新と `clear_fields` の両方に指定するとエラーです。
+- `update_task`: タイトル・メモ・優先度・見積もり(分)・予定日・対応期限(`due_date`)・時間帯・予定時刻(開始・終了)・プロジェクトを部分更新します。指定した項目だけが変わり、未指定は変更されません。空(null)に戻したい項目は `clear_fields` に列挙します。同じ項目を更新と `clear_fields` の両方に指定するとエラーです。
 - `transition_task`: `done` / `cancelled` / `next` / `someday` / `waiting` へ変更します。`waiting` にする場合は `wait_condition` か `wait_until` のどちらかが必須で、`waiting` 以外では指定できません。許されない遷移は API のエラー(409 / 422)がそのまま返ります。`cancelled` にできるのは習慣の子タスクだけで、`done` / `cancelled` からは `next` にだけ戻せます。同じステータスへの変更はできないため、`waiting` の待ち条件は一度 `next` に戻してから指定し直します(遷移ルールは `backend/focara/task_status.py`)。
 - 人が作ったタスク(`source=user`)も AI は更新できます。`source` は変わらず、`updated_at` で更新を追えます。人の確認フローの対象は AI が**登録**したタスクに限ります。
-- 習慣から生成された子タスク(`habit_id` あり)は、タイトル・予定日の更新(`clear_fields` での消去を含む)を拒否します。習慣の定義側で管理するためです。メモなどその他の項目は更新できます。
+- 習慣から生成された子タスク(`habit_id` あり)は、タイトル・予定日の更新(`clear_fields` での消去を含む)を拒否します。習慣の定義側で管理するためです。対応期限・メモなどその他の項目は更新できます。
 - 検索の絞り込みは `GET /api/tasks` のクエリパラメータ(`q` / `scheduled_from` / `scheduled_to` / `source` / `limit`)で行います(画面の既存の呼び出しには影響しません)。
 
 ### タスク登録(`create_task` / `create_tasks`)
@@ -52,6 +53,7 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
 - AI が登録したタスクは `tasks.source = 'ai'`、`ai_reviewed_at = NULL`(未確認)で記録されます。人が整理画面の「AI登録の確認」で承認・取り消します(`docs/architecture.md` 4-4)。削除・取り消しのツールは作りません。
 - 入力のタイムゾーンは AI に任せず、日付は `YYYY-MM-DD`、日時は ISO 8601(オフセット付き。例: `2026-12-05T10:00:00+09:00`)で受けます。オフセットなしの日時はエラーです。
 - 予定時刻(`fixed_at`)をつけたタスクの枠(朝・午後・夜)は開始時刻から自動で決まります。
+- `due_date`(`YYYY-MM-DD`)は対応期限(いつまでに対応するか)です。着手する日を表す `scheduled_date` とは別の項目で、省略できます。
 - カレンダーなど外部データ由来のタスクは、重複登録を後から検出できるよう `memo` の末尾に出典(例: `出典: Googleカレンダー <イベント名> 2026-12-05 10:00`)を書くようツールの説明で案内しています。重複の検出は検索ツールで AI 側が行います。
 - `create_tasks` は1件ごとに検証・登録し、`results` に成否と失敗理由を返します。失敗した件だけを直して再実行してください。
 
@@ -70,7 +72,55 @@ uv run python -m focara.mcp
 
 起動用のラッパースクリプトは用意していません。`uv run --directory` で作業ディレクトリと仮想環境が決まり、追加の環境変数も不要なためです。
 
-## クライアント設定例
+## HTTP(リモート接続)
+
+別PCの MCP クライアントから、運用中の focara を操作するための起動方法です。
+
+```sh
+cd backend
+MCP_AUTH_TOKEN=<トークン> TAILSCALE_IP=100.x.y.z uv run python -m focara.mcp --transport http
+```
+
+通常は `scripts/start.sh` / `stop.sh` が backend・frontend とあわせて起動・停止します(配布版は `.env` を読む)。MCP だけの起動・停止は `scripts/mcp_start.sh` / `mcp_stop.sh` です。ログは `log.dir` の `mcp.log` です。
+
+**`start.sh` は MCP も起動するため、`LAN_IP` / `TAILSCALE_IP` を指定する場合は `MCP_AUTH_TOKEN` が必須です**(frontend だけを公開したい場合も同様)。トークンが無いと、何も起動せずエラーで終了します。
+
+- **設定**(`config.yaml`): `mcp.http.port`(既定 8900。`backend.port` / `frontend.port` と重複すると `ConfigError`)、`mcp.http.path`(既定 `/mcp`)。
+- **bind 先**: 環境変数 `LAN_IP` / `TAILSCALE_IP`(どちらか一方。frontend と同じルール)。未指定は `127.0.0.1`、両方指定はエラー、`0.0.0.0` には bind しません。
+- **認証**: 環境変数 `MCP_AUTH_TOKEN` の Bearer トークン(`Authorization: Bearer <token>`)。定数時間で比較し、無い・不一致は 401。トークンはログ・エラーに出しません。**`127.0.0.1` 以外に bind するのにトークンが未設定なら起動エラー**です(`scripts/mcp_start.sh` は起動前に検出して失敗します)。`127.0.0.1` のみのときはトークンなしでも起動できます。
+- **Host / Origin 検証**: DNS リバインディング対策として、許可するのは `127.0.0.1` / `localhost` / bind 先IP(ポート付き)だけです。ホスト名経由(MagicDNS 等)で接続する場合は、現状では許可されません(IP で指定してください)。
+- **stateless**: 個人用・単一ユーザーのため、セッションを持たない stateless で動かします(再起動してもクライアントのセッションが切れません)。
+- **ps 上のプロセス名**: `MCP_PROCESS_NAME`(既定 `focara-mcp`、空文字は変更しない。`dev-instance.sh` は末尾に `-dev`)。停止は PID で行います。
+- **常時起動(launchd)**: `scripts/service.sh install`(配布版も同じ)が backend・frontend とあわせて MCP の LaunchAgent(`com.nosetech.focara.<instance>.mcp`、テンプレート `scripts/com.nosetech.focara.mcp.plist.example`)も登録します。bind 先・トークン・プロセス名は install / restart 時の環境変数(配布版は `.env`)を plist に埋め込むため、変更したら `service.sh restart` が必要です。トークンを含む plist は権限 600 で生成します。
+- **トークンのローテーション**: `.env`(または環境変数)を書き換えて MCP を再起動(launchd なら `service.sh restart`)し、クライアント側の設定も更新します。
+- TLS は持ちません。Tailscale など信頼できるネットワーク内でのみ使い、インターネットには公開しないでください。
+- 動作確認用: `scripts/dev-instance.sh` は MCP も起動します(18000番台から自動採番、`127.0.0.1` のみ・認証なし)。
+
+### リモートのクライアント設定例
+
+Claude Code:
+
+```sh
+claude mcp add --transport http focara http://<IP>:8900/mcp --header "Authorization: Bearer <token>"
+```
+
+Claude Desktop など HTTP 直接接続に未対応のクライアントは、`mcp-remote` 経由にします。
+
+```json
+{
+  "mcpServers": {
+    "focara": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://<IP>:8900/mcp", "--allow-http", "--header", "Authorization:${FOCARA_MCP_AUTH}"],
+      "env": { "FOCARA_MCP_AUTH": "Bearer <token>" }
+    }
+  }
+}
+```
+
+(`mcp-remote` は `http://` の接続に `--allow-http` が必要です。ヘッダー値の空白は設定ファイルの扱いで壊れやすいため、環境変数経由にしています。)
+
+## クライアント設定例(stdio)
 
 `/path/to/focara` は focara の配置先(配布版は展開先 `focara-<version>`)の絶対パスに置き換えてください。`uv` が MCP クライアントの `PATH` に無い場合は、`which uv` で調べた絶対パスを `command` に書きます(Claude Desktop は GUI アプリのため、シェルの `PATH` を引き継がないことがあります)。
 

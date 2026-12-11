@@ -20,7 +20,7 @@ usage() {
   exit 1
 }
 
-rec() { echo "$RUN_DIR/$1.$2"; } # rec <backend|frontend> <pid|pgid>
+rec() { echo "$RUN_DIR/$1.$2"; } # rec <backend|frontend|mcp> <pid|pgid>
 
 # 記録された値を読む(ファイルは source せず、数字だけを受け付ける)
 read_rec() {
@@ -76,9 +76,10 @@ check_port() {
   if [ "$v" = "$PROD_BACKEND_PORT" ] || [ "$v" = "$PROD_FRONTEND_PORT" ]; then
     echo "$name に運用の既定ポート($v)は指定できません" >&2; exit 1
   fi
-  if [ "$v" = "$other" ]; then
-    echo "$name は他方のポートと異なる値にしてください: $v" >&2; exit 1
-  fi
+  local o
+  for o in $other; do
+    [ "$v" != "$o" ] || { echo "$name は他方のポートと異なる値にしてください: $v" >&2; exit 1; }
+  done
   if python3 -I -c 'import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(("127.0.0.1",int(sys.argv[1]))) else 1)' "$v"; then
     echo "$name のポート $v は使用中です" >&2; exit 1
   fi
@@ -105,16 +106,17 @@ wait_http() { # wait_http <url> <秒>
   return 1
 }
 
-ports() { # 記録した設定から "backend frontend" を出す
-  local b f
+ports() { # 記録した設定から "backend frontend mcp" を出す
+  local b f m
   b="$(sed -n 's/^  port: \([0-9]*\) # backend$/\1/p' "$CONFIG" 2>/dev/null)"
   f="$(sed -n 's/^  port: \([0-9]*\) # frontend$/\1/p' "$CONFIG" 2>/dev/null)"
-  echo "$b $f"
+  m="$(sed -n 's/^    port: \([0-9]*\) # mcp$/\1/p' "$CONFIG" 2>/dev/null)"
+  echo "$b $f $m"
 }
 
 cmd_start() {
   local svc rc
-  for svc in backend frontend; do
+  for svc in backend frontend mcp; do
     rc=0; verify "$svc" || rc=$?
     if [ "$rc" = 0 ]; then
       echo "$svc は既に起動しています。先に $0 stop を実行してください" >&2; exit 1
@@ -129,11 +131,14 @@ cmd_start() {
     echo "frontend/node_modules がありません。先に (cd frontend && npm install) を実行してください" >&2; exit 1
   fi
 
-  local bport fport
+  local bport fport mport
   bport="${DEV_BACKEND_PORT:-}"
   if [ -n "$bport" ]; then check_port DEV_BACKEND_PORT "$bport" "${DEV_FRONTEND_PORT:-}"; else bport="$(pick_port)"; fi
   fport="${DEV_FRONTEND_PORT:-}"
   if [ -n "$fport" ]; then check_port DEV_FRONTEND_PORT "$fport" "$bport"; else fport="$(pick_port "$bport")"; fi
+
+  mport="${DEV_MCP_PORT:-}"
+  if [ -n "$mport" ]; then check_port DEV_MCP_PORT "$mport" "$bport $fport"; else mport="$(pick_port "$bport" "$fport")"; fi
 
   local name; name="dev-$(basename "$ROOT" | tr -c 'A-Za-z0-9._-\n' '-')"
   mkdir -p "$RUN_DIR"
@@ -147,6 +152,10 @@ backend:
 frontend:
   port: $fport # frontend
 
+mcp:
+  http:
+    port: $mport # mcp
+
 db:
   path: '$RUN_DIR/focara.db'
 
@@ -155,7 +164,9 @@ log:
 YAML
 
   # 運用と見分けられるよう、プロセス名の末尾に -dev を付ける(空文字の指定は変更しない)
-  local bname fname
+  local bname fname mname
+  mname="$(mcp_process_name)"
+  [ -z "$mname" ] || mname="$mname-dev"
   bname="$(backend_process_name)"
   fname="$(frontend_process_name)"
   [ -z "$bname" ] || bname="$bname-dev"
@@ -166,6 +177,8 @@ YAML
   launch backend "$ROOT/backend" env -u LAN_IP -u TAILSCALE_IP FOCARA_CONFIG="$CONFIG" BACKEND_PROCESS_NAME="$bname" uv run python -m focara.main
   launch frontend "$ROOT/frontend" env -u FOCARA_CONFIG -u LAN_IP -u TAILSCALE_IP -u FRONTEND_ALLOWED_DEV_ORIGINS FRONTEND_HOST=127.0.0.1 \
     FRONTEND_PORT="$fport" BACKEND_URL="http://127.0.0.1:$bport" ${fenv[@]+"${fenv[@]}"} npm run dev
+  # MCP は 127.0.0.1 のみ・認証トークンなしで待ち受ける(動作確認用。公開しない)
+  launch mcp "$ROOT/backend" env -u LAN_IP -u TAILSCALE_IP -u MCP_AUTH_TOKEN FOCARA_CONFIG="$CONFIG" MCP_PROCESS_NAME="$mname" uv run python -m focara.mcp --transport http
 
   local ok=1
   wait_http "http://127.0.0.1:$bport/api/health" 30 || { echo "警告: backend の /api/health が 200 を返しません" >&2; ok=0; }
@@ -173,13 +186,14 @@ YAML
   if [ "$ok" = 1 ]; then echo "起動しました"; else echo "起動を確認できませんでした。ログを確認してください" >&2; fi
   echo "backend:  http://127.0.0.1:$bport"
   echo "frontend: http://127.0.0.1:$fport"
-  echo "ログ: $RUN_DIR/{backend,frontend}.log"
+  echo "mcp:      http://127.0.0.1:$mport/mcp (認証なし・ローカルのみ)"
+  echo "ログ: $RUN_DIR/{backend,frontend,mcp}.log"
   [ "$ok" = 1 ]
 }
 
 cmd_stop() {
   local svc rc pgid i failed=0
-  for svc in frontend backend; do
+  for svc in mcp frontend backend; do
     rc=0; verify "$svc" || rc=$?
     if [ "$rc" = 1 ]; then
       echo "$svc は起動していません"
@@ -205,18 +219,18 @@ cmd_stop() {
 }
 
 cmd_status() {
-  local svc rc p b f
-  read -r b f <<<"$(ports)"
-  for svc in backend frontend; do
+  local svc rc p b f m
+  read -r b f m <<<"$(ports)"
+  for svc in backend frontend mcp; do
     rc=0; verify "$svc" || rc=$?
-    p="$b"; [ "$svc" = frontend ] && p="$f"
+    p="$b"; [ "$svc" = frontend ] && p="$f"; [ "$svc" = mcp ] && p="$m"
     case "$rc" in
       0) echo "$svc: 起動中(pid $(read_rec "$svc" pid)) http://127.0.0.1:$p" ;;
       1) echo "$svc: 停止中" ;;
       *) echo "$svc: 記録が実プロセスと一致しません" ;;
     esac
   done
-  echo "ログ: $RUN_DIR/{backend,frontend}.log"
+  echo "ログ: $RUN_DIR/{backend,frontend,mcp}.log"
 }
 
 [ $# -eq 1 ] || usage

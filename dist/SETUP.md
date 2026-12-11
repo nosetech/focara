@@ -107,6 +107,26 @@ Claude Desktop の例(`~/Library/Application Support/Claude/claude_desktop_confi
 - 接続できたら、クライアントから `ping` ツールを呼んで `status: ok` が返ることを確認してください。
 - 新バージョンに更新したら、MCP クライアントの設定のパスも新しい展開先に書き換えてください。
 
+### 別 PC から HTTP で接続する(任意)
+
+運用中の Mac の focara を、別 PC の Claude Code / Claude Desktop などから使う場合は、MCP サーバーを HTTP(Streamable HTTP)で使います。`scripts/start.sh` が backend・frontend とあわせて起動します(常時起動も同様)。
+
+1. `.env` に公開先と認証トークンを設定する(`.env.example` 参照)。
+   - `TAILSCALE_IP`(または `LAN_IP`)に自機のIPを設定する(frontend と同じ値。どちらか一方)。
+   - `MCP_AUTH_TOKEN` に推測されにくい長いランダム文字列を設定する(例: `openssl rand -hex 32`)。**`127.0.0.1` 以外に公開する場合は必須**で、未設定だと起動エラーになります。
+2. `scripts/start.sh`(または `scripts/service.sh install` / `restart`)で起動する。MCP だけなら `scripts/mcp_start.sh` / `scripts/mcp_stop.sh` です。待ち受けは `http://<IP>:8900/mcp` です(ポート・パスは `config/config.yaml` の `mcp.http.port` / `mcp.http.path`)。
+3. 別 PC のクライアントに登録する。
+   - Claude Code: `claude mcp add --transport http focara http://<IP>:8900/mcp --header "Authorization: Bearer <トークン>"`
+   - Claude Desktop など HTTP 直接接続に未対応のクライアント: `mcp-remote` 経由(`docs/mcp.md` の設定例を参照)。
+4. `ping` ツールで `status: ok` が返ることを確認する。
+
+注意:
+
+- TLS は持ちません。**Tailscale など信頼できるネットワーク内でのみ使い、インターネットには公開しないでください。** `0.0.0.0` では待ち受けません。
+- トークンを変更するときは `.env` を書き換えて再起動(`scripts/stop.sh` → `start.sh`、常時起動なら `service.sh restart`)し、クライアント側の設定も更新します。
+- `LAN_IP` / `TAILSCALE_IP` を設定していると、`start.sh` / `service.sh install` は MCP も同じIPで公開しようとするため、`MCP_AUTH_TOKEN` が未設定だとエラーになります(frontend だけを公開する場合も必須)。
+- ps 上のプロセス名は `.env` の `MCP_PROCESS_NAME`(既定 `focara-mcp`)です。
+
 ### MCP でできること / できないこと
 
 「取得」は AI が読めること、「設定」は AI が登録・変更できることです。
@@ -148,5 +168,5 @@ Claude Desktop の例(`~/Library/Application Support/Claude/claude_desktop_confi
 利用時の注意:
 
 - 人が作ったタスクも AI は更新・ステータス変更ができます。
-- 認証はありません。backend は `127.0.0.1` で待ち受けるローカル運用が前提で、MCP クライアントも同じ Mac で動かします。
+- stdio 接続(上記)に認証はありません。MCP クライアントを同じ Mac で動かす前提です。別 PC から使う場合は、下の「別 PC から HTTP で接続する」を参照してください(認証トークン必須)。
 - 日付は `YYYY-MM-DD`、日時はオフセット付きの ISO 8601(例: `2026-12-05T10:00:00+09:00`)で扱います。オフセットのない日時はエラーになります。

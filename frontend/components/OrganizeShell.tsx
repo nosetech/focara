@@ -64,8 +64,13 @@ const SORT_OPTIONS = [
   { v: "project", l: "プロジェクト順" },
 ];
 
-const ESTIMATE_SORT_OPTIONS = SORT_OPTIONS.map((o) =>
-  o.v === "est" ? { ...o, l: "見積順" } : o,
+const ESTIMATE_SORT_OPTIONS = SORT_OPTIONS.flatMap((o) =>
+  o.v === "est"
+    ? [
+        { ...o, l: "見積順" },
+        { v: "due", l: "期限順" },
+      ]
+    : [o],
 );
 
 const TOAST_MS = 4000;
@@ -172,6 +177,10 @@ export function OrganizeShell({
       aria-label={label}
       data-active={
         filters[key] !== "" && filters[key] !== "default" ? "" : undefined
+      }
+      // 見積・優先度は選択欄が省略表示になることがあるので、全文をツールチップで出す
+      title={
+        estimate ? options.find((o) => o.v === filters[key])?.l : undefined
       }
       onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
     >
@@ -374,7 +383,11 @@ export function OrganizeShell({
               </div>
               <div className={styles.titleAction} ref={setActionEl} />
             </div>
-            <div className={styles.toolbar} ref={setToolbarEl}>
+            <div
+              className={styles.toolbar}
+              ref={setToolbarEl}
+              data-wrap={estimate ? "" : undefined}
+            >
               {hasDateNav(screen) && (
                 <div className={styles.dateNav}>
                   <button

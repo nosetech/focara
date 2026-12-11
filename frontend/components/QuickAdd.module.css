@@ -99,6 +99,126 @@
   font-family: inherit;
 }
 
+.projectRow {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.projectRow .label {
+  flex: none;
+}
+
+.selectWrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 36px 0 14px;
+  /* 16px未満だとiOSがフォーカス時にズームする */
+  font-size: 16px;
+  font-family: inherit;
+  appearance: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+}
+
+.select:focus-visible {
+  border-color: var(--accent);
+}
+
+.select[data-empty] {
+  color: var(--ink2);
+}
+
+.select[data-error] {
+  border-color: var(--danger);
+}
+
+.select:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.select[aria-busy="true"] {
+  cursor: wait;
+}
+
+.chevron {
+  position: absolute;
+  right: 12px;
+  top: 14px;
+  pointer-events: none;
+  color: var(--ink3);
+}
+
+.note {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.noteLoading,
+.noteError {
+  margin-top: 6px;
+  display: flex;
+  gap: 6px;
+}
+
+.noteLoading {
+  align-items: center;
+  color: var(--ink3);
+}
+
+.noteError {
+  align-items: flex-start;
+  color: var(--ink2);
+}
+
+.noteLoading svg,
+.noteError svg {
+  flex: none;
+}
+
+.noteError svg {
+  margin-top: 3px;
+}
+
+.noteError span {
+  flex: 1;
+  min-width: 0;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
 .foot {
   min-height: 32px;
   margin-top: 8px;
@@ -126,11 +246,21 @@
   color: var(--danger);
 }
 
+.gone {
+  flex: 1;
+  min-width: 0;
+  color: var(--danger);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .mono {
   font-family: var(--font-mono), monospace;
 }
 
-.retry {
+.retry,
+.reload {
+  flex: none;
   height: 32px;
   padding: 0 4px;
   border: none;
@@ -142,6 +272,11 @@
   text-underline-offset: 3px;
   cursor: pointer;
   font-family: inherit;
+}
+
+.reload {
+  height: 24px;
+  margin-top: -2px;
 }
 
 .toast {
@@ -175,6 +310,13 @@
   background: var(--ink);
   color: var(--on-ink);
   font-size: 13px;
+}
+
+.toastText {
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* デスクトップ: 中央上寄りのモーダル(デザインは幅560・上から140px) */

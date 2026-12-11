@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 配布版: backend と frontend をバックグラウンドで起動する(backend_start.sh → frontend_start.sh を順に呼ぶ)。
-# frontend の bind 先は .env の LAN_IP / TAILSCALE_IP(どちらか一方)で指定する。未指定なら 127.0.0.1。
+# 配布版: backend・frontend・MCP(HTTP)をバックグラウンドで起動する(backend_start.sh → frontend_start.sh → mcp_start.sh を順に呼ぶ)。
+# frontend・MCP の bind 先は .env の LAN_IP / TAILSCALE_IP(どちらか一方)で指定する。未指定なら 127.0.0.1。
+# 127.0.0.1 以外に公開する場合は .env の MCP_AUTH_TOKEN が必須(未設定なら何も起動せず失敗する)。
 set -euo pipefail
 LAUNCHD_HINT="登録を解除してから実行してください"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,14 +23,17 @@ resolve_frontend_host
 command -v node >/dev/null || { echo "node が見つかりません" >&2; exit 1; }
 
 # どちらかが起動できない場合は、何も起動しない
-for svc in backend frontend; do guard_start "$svc"; done
+for svc in backend frontend mcp; do guard_start "$svc"; done
+[ -x "$ROOT/backend/.venv/bin/python" ] || { echo "backend/.venv がありません。backend で uv sync --frozen を実行してください" >&2; exit 1; }
+check_mcp_config
 
 export FOCARA_BATCH=1
 "$DIR/backend_start.sh"
 "$DIR/frontend_start.sh"
+"$DIR/mcp_start.sh"
 
-echo "起動しました: backend http://127.0.0.1:$BACKEND_PORT / frontend http://$FRONTEND_HOST:$FRONTEND_PORT"
+echo "起動しました: backend http://127.0.0.1:$BACKEND_PORT / frontend http://$FRONTEND_HOST:$FRONTEND_PORT / MCP http://$FRONTEND_HOST:$MCP_PORT$MCP_PATH"
 if [ "$FRONTEND_PUBLIC" = 0 ]; then
-  echo "frontend はローカルのみ(127.0.0.1)で待ち受けています。LAN/Tailscale に公開するには .env に LAN_IP か TAILSCALE_IP を設定してください"
+  echo "frontend はローカルのみ(127.0.0.1)で待ち受けています。LAN/Tailscale に公開するには .env に LAN_IP か TAILSCALE_IP(と MCP_AUTH_TOKEN)を設定してください(MCP も同じ bind 先)"
 fi
-echo "ログ: $LOG_DIR/{backend,frontend}.log"
+echo "ログ: $LOG_DIR/{backend,frontend,mcp}.log"

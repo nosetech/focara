@@ -643,6 +643,44 @@
   min-height: 56px;
 }
 
+/* 対応期限(注意文を下に出すので縦に積む) */
+.dueItem {
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--line);
+}
+
+.dueRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.optional {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.dueWarn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 96px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+.dueWarn svg {
+  margin-top: 3px;
+}
+
 .itemBlock {
   border-bottom: 1px solid var(--line);
 }

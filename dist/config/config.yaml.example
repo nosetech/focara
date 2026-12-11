@@ -42,3 +42,9 @@ mcp:
   # MCP サーバー(uv run python -m focara.mcp)が呼ぶ focara API の URL(http(s)://)。
   # 未指定なら http://127.0.0.1:<backend.port>。別ポート・別ホストの backend を使う場合だけ指定する
   # backend_url: http://127.0.0.1:8800
+  # Streamable HTTP(uv run python -m focara.mcp --transport http / scripts/mcp_start.sh)の設定。
+  # bind 先は環境変数 LAN_IP / TAILSCALE_IP、認証トークンは環境変数 MCP_AUTH_TOKEN で指定する
+  # (127.0.0.1 以外に公開する場合はトークン必須。トークンはこのファイルに書かない)
+  http:
+    port: 8900 # backend.port / frontend.port と重複不可
+    path: /mcp

@@ -62,10 +62,19 @@ class AiConfig:
 
 
 @dataclass(frozen=True)
+class McpHttpConfig:
+    # Streamable HTTP(python -m focara.mcp --transport http)の待ち受けポートとパス。
+    # bind 先(LAN_IP / TAILSCALE_IP)と認証トークン(MCP_AUTH_TOKEN)は環境変数で指定する。
+    port: int = 8900
+    path: str = "/mcp"
+
+
+@dataclass(frozen=True)
 class McpConfig:
     # MCP サーバー(python -m focara.mcp)が呼ぶ focara API の接続先。
     # None(未指定)なら http://127.0.0.1:<backend.port> を使う(Config.mcp_backend_url)。
     backend_url: str | None = None
+    http: McpHttpConfig = field(default_factory=McpHttpConfig)
 
 
 @dataclass(frozen=True)
@@ -97,10 +106,12 @@ def _section(
     key: str,
     allowed: set[str],
     removed: dict[str, str] | None = None,
+    prefix: str = "",
 ) -> dict[str, Any]:
     value = raw.get(key)
     if value is None:
         return {}
+    key = prefix + key
     if not isinstance(value, dict):
         raise ConfigError(f"{key} はマッピングで指定してください")
     for name, message in (removed or {}).items():
@@ -140,6 +151,17 @@ def _string(value: Any, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{name} は空でない文字列で指定してください: {value!r}")
     return value
+
+
+def _url_path(value: Any, name: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.startswith("/")
+        or value == "/"
+        or any(c.isspace() or c in "?#" for c in value)
+    ):
+        raise ConfigError(f"{name} は / で始まるパス(例: /mcp)で指定してください: {value!r}")
+    return value.rstrip("/")
 
 
 def _http_url(value: Any, name: str) -> str:
@@ -193,8 +215,9 @@ def parse_config(raw: Any) -> Config:
         {"workdir", "claude_command", "timeout_seconds", "log_retention_days", "max_concurrency"},
     )
 
-    mcp = _section(raw, "mcp", {"backend_url"})
+    mcp = _section(raw, "mcp", {"backend_url", "http"})
     mcp_backend_url = mcp.get("backend_url")
+    mcp_http = _section(mcp, "http", {"port", "path"}, prefix="mcp.")
 
     cfg = Config(
         instance=_string(raw.get("instance", d.instance), "instance"),
@@ -234,11 +257,17 @@ def parse_config(raw: Any) -> Config:
         mcp=McpConfig(
             backend_url=None
             if mcp_backend_url is None
-            else _http_url(mcp_backend_url, "mcp.backend_url")
+            else _http_url(mcp_backend_url, "mcp.backend_url"),
+            http=McpHttpConfig(
+                port=_port(mcp_http.get("port", d.mcp.http.port), "mcp.http.port"),
+                path=_url_path(mcp_http.get("path", d.mcp.http.path), "mcp.http.path"),
+            ),
         ),
     )
     if cfg.backend.port == cfg.frontend.port:
         raise ConfigError("backend.port と frontend.port は異なる値にしてください")
+    if cfg.mcp.http.port in (cfg.backend.port, cfg.frontend.port):
+        raise ConfigError("mcp.http.port は backend.port・frontend.port と異なる値にしてください")
     return cfg
 
 
