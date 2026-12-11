@@ -33,6 +33,7 @@ import {
   formatEstimate,
   priorityLabel,
 } from "@/lib/inbox";
+import { DueDateInput } from "./DueDateInput";
 import { useOrganize } from "./OrganizeContext";
 import { TASK_ADDED_EVENT } from "./QuickAdd";
 import { WarnIcon } from "./WarnIcon";
@@ -409,6 +410,24 @@ export function EstimatePriorityScreen() {
     }
   };
 
+  const onDueKey = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+  ) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const next = rows[index + 1];
+      if (next) {
+        setFocus(index + 1);
+        dueInputs.current.get(next.id)?.focus();
+        scrollTo(next.id);
+      } else e.currentTarget.blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  };
+
   // キーボード操作(デスクトップ)。入力中・ダイアログ表示中は無視する
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -654,12 +673,11 @@ export function EstimatePriorityScreen() {
                   </label>
                   <div className={styles.due}>
                     <div className={styles.dueBox}>
-                      <input
+                      <DueDateInput
                         ref={(el) => {
                           if (el) dueInputs.current.set(t.id, el);
                           else dueInputs.current.delete(t.id);
                         }}
-                        type="date"
                         value={t.due_date ?? ""}
                         aria-label={`「${t.title}」の対応期限${
                           t.due_date
@@ -668,12 +686,9 @@ export function EstimatePriorityScreen() {
                               }）`
                             : "（未設定）"
                         }`}
-                        onChange={(e) => pickDue(t, e.target.value)}
+                        onCommit={(v) => pickDue(t, v)}
                         onFocus={() => setFocus(i)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape" || e.key === "Enter")
-                            e.currentTarget.blur();
-                        }}
+                        onKeyDown={(e) => onDueKey(e, i)}
                       />
                       {!t.due_date && (
                         <span className={styles.duePlaceholder} aria-hidden>
@@ -905,12 +920,11 @@ export function EstimatePriorityScreen() {
                     isOverdue(sheetTask.due_date, today) ? "" : undefined
                   }
                 >
-                  <input
+                  <DueDateInput
                     id="estimate-sheet-due"
                     key={sheetTask.id}
-                    type="date"
                     value={sheetTask.due_date ?? ""}
-                    onChange={(e) => pickDue(sheetTask, e.target.value)}
+                    onCommit={(v) => pickDue(sheetTask, v)}
                   />
                   {!sheetTask.due_date && (
                     <span className={styles.duePlaceholder} aria-hidden>

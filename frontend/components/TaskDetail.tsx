@@ -1146,6 +1146,7 @@ export function TaskDetail({
                       aria-label="対応期限"
                       aria-describedby={warning ? "task-due-warn" : undefined}
                       clearLabel="対応期限をクリア"
+                      completeOnly
                       onChange={saveDue}
                     />
                     {!due && <span className={styles.optional}>任意</span>}

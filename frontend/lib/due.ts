@@ -26,3 +26,10 @@ export function dueWarning(scheduled: string, due: string): string | null {
   };
   return `予定日（${label(scheduled)}）が対応期限（${label(due)}）より後です。このままでも保存されます。`;
 }
+
+/**
+ * 日付入力の値を保存してよいか。年をキーボードで打つ途中の値(0002年、0020年など)は保存しない。
+ * 空は解除。
+ */
+export const isCompleteDate = (value: string) =>
+  value === "" || value >= "1000";

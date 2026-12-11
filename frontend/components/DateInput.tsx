@@ -1,3 +1,4 @@
+import { DueDateInput } from "./DueDateInput";
 import styles from "./DateInput.module.css";
 
 interface Props {
@@ -8,6 +9,8 @@ interface Props {
   "aria-label": string;
   id?: string;
   clearLabel?: string;
+  /** 打っている途中の日付では onChange を呼ばない(対応期限用) */
+  completeOnly?: boolean;
   "aria-describedby"?: string;
 }
 
@@ -23,18 +26,26 @@ export function DateInput({
   id,
   clearLabel = "日付をクリア",
   "aria-describedby": describedBy,
+  completeOnly,
 }: Props) {
+  const inputProps = {
+    id,
+    className: inputClassName,
+    "aria-label": ariaLabel,
+    "aria-describedby": describedBy,
+  };
   return (
     <>
-      <input
-        type="date"
-        id={id}
-        aria-describedby={describedBy}
-        className={inputClassName}
-        value={value}
-        aria-label={ariaLabel}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      {completeOnly ? (
+        <DueDateInput {...inputProps} value={value} onCommit={onChange} />
+      ) : (
+        <input
+          {...inputProps}
+          type="date"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
       {value && (
         <button
           type="button"
