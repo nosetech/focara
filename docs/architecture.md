@@ -167,3 +167,29 @@ MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して�
 - 承認・取り消しは `{task_ids: [...]}` を受け、項目ごとの結果を返す(一部が不正でも全体は失敗にしない)。承認は `ok` / `not_found`(存在しない・AI登録でない)/ `already_reviewed`、取り消しは `ok` / `not_found` / `not_revertable`(理由つき)。
 - 取り消せるのは、未確認の `source=ai` タスクで、登録後に着手・編集されていないものだけ。次は `not_revertable`: `source=user`、習慣の子、確認済み、`status` が `inbox` 以外、`updated_at` が `created_at` より1秒を超えて進んでいるもの(登録直後は両者が別々に採番されるため1秒の許容を持つ)。
 - タスク詳細で内容を編集しても、確認済みとはみなさない(承認は明示的な操作のみ)。編集したタスクは取り消せなくなる。
+
+### 4-5. 読書
+
+[requirements.md](./requirements.md) 2.9 の実装方針。未実装の段階の設計で、実装は #249〜#254 で行う。
+
+**データモデル**(Alembic マイグレーション)
+
+| テーブル | 列 |
+|---|---|
+| `books`(新規) | `title`、`author`(NULL 可)、`total_pages`(NULL 可)、`minutes_per_page`(既定 2)、`project_id`(NULL 可。`ON DELETE SET NULL`)、`summary`(Markdown。NULL 可)、`summary_generated_at`(NULL 可)、`created_at`、`updated_at` |
+| `tasks`(列の追加) | `book_id`(NULL 可。`ON DELETE SET NULL`)、`page_start`、`page_end`(いずれも NULL 可) |
+
+- 親を通常タスクにすると、実行画面・3枠割り当て・各一覧のすべてで除外が必要になるため、習慣と同じく専用テーブルで持つ。
+- 章の順番は `page_start`(同じ値や NULL は `id` 順)で決め、並び順の列は持たない。
+- 本の削除は、習慣と同じく API 側で未完了の子を削除してから親を削除する。完了済みの子は `book_id` が NULL になって残る。
+
+**API**: 本の一覧・詳細・登録・更新・削除。一覧と詳細は進捗(完了した章数・ページ数)を返し、詳細は子タスクとメモを返す。登録は親と子を 1 トランザクションで作る。タスクの出力に `book_id` / `page_start` / `page_end` を加える。
+
+**目次の取り込み**(AI ジョブ): 4-2 の「いつやるかの提案」と同じく「ジョブ登録 → 出力 JSON の検証 → ユーザーが確認・編集 → 反映」の流れにする。
+
+- 出力は章タイトルと開始ページの一覧、総ページ数(分からない値は `null`)。見積は backend が計算する。
+- 写真: 画像はリクエスト本文で受け取り(休日 CSV の取り込みと同様で、依存を増やさない)、`ai.workdir` 配下に一時保存する。形式とサイズ上限を検証し、ファイル名はサーバー側で採番する。`claude -p` には `Read` のみを許可し、ジョブの終了後(失敗を含む)に画像を削除する。
+- ネット検索: `WebSearch` / `WebFetch` のみを許可し、参照元 URL も返させる。
+- サーバーのユーザー設定にある許可が引き継がれる可能性があるため、指定以外のツール(書き込み・コマンド実行など)が使えないことを実際の `claude -p` で確認する。
+
+**要約**(AI ジョブ `reading_summary`): ツールを許可せず、章順に並べた子のメモをプロンプトに埋め込んで 1 ページ分の Markdown にまとめる。成功したときだけ `books.summary` / `summary_generated_at` を更新する。メモが 0 件なら API でも拒否する。表示は `MarkdownView` を使う。
