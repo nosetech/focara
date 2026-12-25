@@ -60,6 +60,11 @@ frontend(`frontend/` で実行。npm):
   - `Focara 整理画面.dc.html`: 整理画面(デスクトップ中心)
   - `HabitSheet.dc.html`: 習慣の作成・編集シート
   - `Focara アイコン案.dc.html`: アプリアイコン案
+  - 読書(#247。依頼文は `docs/design-prompt-ui-reading.md`。マスターへの統合前のため `project/feature/` 配下):
+    - `feature/issue-248-reading.dc.html`: 読書画面(本の一覧、進捗、章のタスクとメモ、要約)
+    - `feature/issue-248-book-sheet.dc.html`: 本の登録・確認シート(手入力 / 目次の写真 / ネット検索)
+    - `feature/issue-248-task-detail.dc.html`: 読書の子タスク詳細(本への導線)
+    - `feature/issue-248-run.dc.html`: 実行画面のメモ入力欄とページ範囲
 - 仕様(`docs/requirements.md`、`docs/design-prompt-ui.md`)とデザインに齟齬がある場合は、勝手にどちらかに寄せず、issueで確認する。
 - デザイン内の配色トークン(`--bg` `--surface` `--ink` `--accent` 等)、書体(Zen Kaku Gothic New / IBM Plex Mono)、ライト・ダークの切替(`data-theme`)を踏襲する。
 - 横スワイプで後回し・タップで詳細・FABでクイック追加といった操作と、各状態(空 / 読み込み中 / エラー)の表示を実装から落とさない。
