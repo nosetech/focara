@@ -6,7 +6,7 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
@@ -371,4 +371,40 @@ def test_migration_0020_adds_books_without_losing_data(tmp_path):
         cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
         assert "book_id" not in cols and "chapter_order" not in cols
     assert_kept()
+    engine.dispose()
+
+
+def test_migration_0020_can_be_retried_after_failure(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0019")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, source, due_date, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', 'user', '2026-10-02',"
+                " '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+
+    def snapshot():
+        with engine.connect() as c:
+            schema = c.execute(text("SELECT name, sql FROM sqlite_master ORDER BY name")).all()
+            rows = c.execute(text("SELECT * FROM tasks")).all()
+            props = c.execute(text("SELECT * FROM task_properties")).all()
+            return schema, rows, props
+
+    def fail(conn, cursor, statement, *args):
+        if statement.startswith("CREATE INDEX ix_tasks_book_id"):
+            raise RuntimeError("boom")
+
+    before = snapshot()
+    event.listen(engine, "before_cursor_execute", fail)
+    with pytest.raises(RuntimeError):
+        upgrade_db(engine)
+    event.remove(engine, "before_cursor_execute", fail)
+    assert snapshot() == before
+    upgrade_db(engine)
+    with Session(engine) as s:
+        assert s.query(Task).one().due_date == "2026-10-02"
     engine.dispose()

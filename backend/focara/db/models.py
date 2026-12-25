@@ -228,6 +228,8 @@ class Book(Base):
     __tablename__ = "books"
     __table_args__ = (
         CheckConstraint("minutes_per_page BETWEEN 1 AND 60", name="minutes_per_page"),
+        # 削除した本の id は再利用しない
+        {"sqlite_autoincrement": True},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

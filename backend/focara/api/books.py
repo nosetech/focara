@@ -54,8 +54,10 @@ class BookCreate(BookFields):
         # 直前までの章の、分かっている最後のページ(境界の同じページは次の章の開始にできる)
         last = 0
         for number, chapter in enumerate(self.chapters, 1):
-            if chapter.page_start is not None and chapter.page_start < last:
-                raise ValueError(f"{number} 番目の章の開始ページが、前の章と重なっています")
+            # 開始ページが分からない章は、終了ページで順序を確認する
+            first = chapter.page_start or chapter.page_end
+            if first is not None and first < last:
+                raise ValueError(f"{number} 番目の章のページが、前の章と重なっています")
             for page in (chapter.page_start, chapter.page_end):
                 if page is None:
                     continue
@@ -202,6 +204,15 @@ def update_book(book_id: int, body: BookUpdate, session: SessionDep) -> BookDeta
         values["minutes_per_page"] = values["minutes_per_page"] or DEFAULT_MINUTES_PER_PAGE
     if "project_id" in values and values["project_id"] != book.project_id:
         ensure_project_open(session, values["project_id"])
+    total = values.get("total_pages")
+    if total is not None:
+        last = session.scalar(
+            select(func.max(func.coalesce(Task.page_end, Task.page_start))).where(
+                Task.book_id == book.id
+            )
+        )
+        if last is not None and total < last:
+            raise HTTPException(422, "総ページ数は、章のページより小さくできません")
     for key, value in values.items():
         setattr(book, key, value)
     _commit(session)

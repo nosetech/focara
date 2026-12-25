@@ -51,7 +51,17 @@ def _rebuild_tasks(change) -> None:
         op.execute(f"DROP TABLE _bak_{child}")
 
 
+def _begin() -> None:
+    """途中で失敗しても元に戻り、再実行できるよう、トランザクションを明示的に始める。
+
+    pysqlite は DDL の前にトランザクションを開始せず、そのままでは都度コミットされる。
+    """
+    if not op.get_bind().connection.dbapi_connection.in_transaction:
+        op.execute("BEGIN")
+
+
 def upgrade() -> None:
+    _begin()
     op.create_table(
         "books",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -74,6 +84,8 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_books")),
+        # 削除した本の id を再利用しない(後で登録した本に、古い参照が当たらないようにする)
+        sqlite_autoincrement=True,
     )
     op.create_index(op.f("ix_books_project_id"), "books", ["project_id"])
     for column in NEW_COLUMNS:
@@ -84,8 +96,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    _begin()
     op.drop_index(op.f("ix_tasks_book_id"), table_name="tasks")
-    _rebuild_tasks(lambda body: body.replace(BOOK_FK, ""))
+
+    def remove_fk(body: str) -> str:
+        if BOOK_FK not in body:
+            raise RuntimeError("tasks の定義に books への外部キーが見つかりません")
+        return body.replace(BOOK_FK, "")
+
+    _rebuild_tasks(remove_fk)
     for column in reversed(NEW_COLUMNS):
         op.execute(f"ALTER TABLE tasks DROP COLUMN {column}")
     op.drop_index(op.f("ix_books_project_id"), table_name="books")

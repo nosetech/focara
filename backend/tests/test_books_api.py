@@ -71,6 +71,12 @@ def test_minutes_per_page(client):
         {"chapters": [{"title": ""}]},
         {"chapters": [{"title": "a", "page_start": 5, "page_end": 4}]},
         {"total_pages": 20},
+        {
+            "chapters": [
+                {"title": "a", "page_start": 1, "page_end": 30},
+                {"title": "b", "page_end": 10},
+            ]
+        },
         {"chapters": [{"title": "a", "page_end": 10}, {"title": "b", "page_start": 9}]},
         {
             "chapters": [
@@ -129,6 +135,37 @@ def test_update_changes_only_book(client):
     assert updated["tasks"][0]["title"] == "本: はじめに"
     assert updated["tasks"][0]["estimate_minutes"] == 20
     assert client.patch(f"/api/books/{book['id']}", json={"title": None}).status_code == 422
+
+
+def test_update_rejects_total_pages_below_chapters(client):
+    book = _book(client)
+    url = f"/api/books/{book['id']}"
+    assert client.patch(url, json={"total_pages": 30}).status_code == 422
+    assert client.patch(url, json={"total_pages": 31}).status_code == 200
+
+
+def test_book_id_is_not_reused(client):
+    first = _book(client)["id"]
+    client.delete(f"/api/books/{first}")
+    assert _book(client)["id"] != first
+
+
+def test_delete_rolls_back_on_failure(client, engine):
+    book = _book(client)
+    client.post(f"/api/tasks/{book['tasks'][0]['id']}/postpone", json={})
+
+    def fail(mapper, connection, target):
+        raise RuntimeError("boom")
+
+    event.listen(Book, "before_delete", fail)
+    try:
+        with pytest.raises(RuntimeError):
+            client.delete(f"/api/books/{book['id']}")
+    finally:
+        event.remove(Book, "before_delete", fail)
+    assert _count(engine) == (1, 3)
+    with Session(engine) as s:
+        assert len(s.scalars(select(TaskLog)).all()) == 1
 
 
 def test_delete_keeps_only_done_children(client, engine):
