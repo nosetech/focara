@@ -313,6 +313,21 @@
   border-radius: 10px;
 }
 
+.back {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  margin-left: -8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .titleAction {
   margin-left: auto;
   flex: none;

@@ -25,6 +25,7 @@ export const ORGANIZE_GROUPS = [
       { key: "waiting", label: "条件待ち" },
       { key: "someday", label: "いつか" },
       { key: "habits", label: "習慣" },
+      { key: "reading", label: "読書" },
     ],
   },
   {
@@ -52,6 +53,8 @@ export const ORGANIZE_ICONS: Record<OrganizeScreenKey, string> = {
   someday: "M5 8h14M5 8v10.5h14V8M5 8l1.5-3h11L19 8M10 12h4",
   habits:
     "M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7",
+  reading:
+    "M4 5.5h5.5a2.5 2.5 0 0 1 2.5 2.5v11a2 2 0 0 0-2-2H4zM20 5.5h-5.5A2.5 2.5 0 0 0 12 8v11a2 2 0 0 1 2-2h6z",
   holidays:
     "M4.5 6.5h15v13h-15zM4.5 10.5h15M9 4v4M15 4v4M12 12.9a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z",
 };
@@ -97,6 +100,8 @@ export interface OrganizeCounts {
   habits: number;
   /** 終了した習慣の数(習慣ページの「終了した習慣も表示」に添える) */
   endedHabits: number;
+  /** 読了していない本の数 */
+  reading: number;
 }
 
 /** ナビに出す件数。assign は日付未設定の next(完了済みを除く)。habits は有効な習慣(親)の数(一時停止中・終了を除く)。 */
@@ -110,6 +115,7 @@ export function countTasks(
   }[],
   habits: readonly { active: boolean; ended?: boolean }[] = [],
   aiUnreviewed = 0,
+  books: readonly { total_chapters: number; done_chapters: number }[] = [],
 ): OrganizeCounts {
   const n = (f: (t: (typeof tasks)[number]) => boolean) =>
     tasks.filter(f).length;
@@ -123,6 +129,9 @@ export function countTasks(
     someday: n((t) => t.status === "someday"),
     habits: habits.filter((h) => h.active && !h.ended).length,
     endedHabits: habits.filter((h) => h.ended).length,
+    reading: books.filter(
+      (b) => b.total_chapters === 0 || b.done_chapters < b.total_chapters,
+    ).length,
   };
 }
 

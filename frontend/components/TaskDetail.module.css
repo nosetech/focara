@@ -1006,3 +1006,14 @@
   align-items: center;
   gap: 3px;
 }
+
+/* 読書の子のページ範囲(issue-248-task-detail.dc.html) */
+.pageLine {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.pageLine[data-empty] {
+  color: var(--ink3);
+}

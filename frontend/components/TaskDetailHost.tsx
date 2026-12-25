@@ -41,6 +41,7 @@ export function TaskDetailHost({
   onMakeHabit,
   aiPending,
   listValues,
+  onOpenBook,
 }: {
   taskId: number | null;
   onClose: () => void;
@@ -55,6 +56,8 @@ export function TaskDetailHost({
   aiPending?: AiPending;
   /** 一覧側で行内編集する画面の現在値(詳細の表示を合わせる) */
   listValues?: ListValues;
+  /** 読書の子の「本を開く」。省略時は読書画面へ移動する */
+  onOpenBook?: (bookId: number) => void;
 }) {
   const { panelEl } = useOrganize();
   const desktop = useIsDesktop();
@@ -70,6 +73,7 @@ export function TaskDetailHost({
         onMakeHabit={onMakeHabit}
         aiPending={aiPending}
         listValues={listValues}
+        onOpenBook={onOpenBook}
       />
     ) : null;
 
