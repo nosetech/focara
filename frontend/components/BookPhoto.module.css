@@ -258,11 +258,7 @@
 
 .spinner {
   flex: none;
-  width: 13px;
-  height: 13px;
-  border: 2px solid var(--accent);
-  border-right-color: transparent;
-  border-radius: 50%;
+  color: var(--accent);
   animation: spin 1s linear infinite;
 }
 

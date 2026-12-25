@@ -421,12 +421,19 @@ export function BookSheet({
             <>
               {read && (
                 <div className={own.aiNote} role="note">
-                  <p>
-                    写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。
-                  </p>
-                  {read.warnings.map((w) => (
-                    <p key={w}>{w}</p>
-                  ))}
+                  {icon(
+                    "M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6L4.7 9.8l4.6-1.7z",
+                    13,
+                    1.6,
+                  )}
+                  <div>
+                    <p>
+                      写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。
+                    </p>
+                    {[...new Set(read.warnings)].map((w) => (
+                      <p key={w}>{w}</p>
+                    ))}
+                  </div>
                 </div>
               )}
               <div className={own.fields}>

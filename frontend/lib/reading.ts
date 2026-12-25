@@ -126,6 +126,8 @@ export interface BookDraft {
   title: string;
   author: string;
   total: string;
+  /** 写真の読み取りで入れた総ページ数(次の読み取りで分からなければ消す) */
+  aiTotal?: string;
   mpp: string;
   projectId: number | null;
   chapters: ChapterDraft[];

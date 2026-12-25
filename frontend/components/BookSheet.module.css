@@ -81,6 +81,15 @@
   font-size: 12px;
   line-height: 1.7;
   color: var(--ink2);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.aiNote svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--accent);
 }
 
 .intro {

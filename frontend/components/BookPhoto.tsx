@@ -5,10 +5,10 @@ import { elapsedText, failText, sizeText } from "@/lib/tocImport";
 import type { TocImport } from "./useTocImport";
 import styles from "./BookPhoto.module.css";
 
-const ErrorIcon = () => (
+const ErrorIcon = ({ size = 12 }: { size?: number }) => (
   <svg
-    width="13"
-    height="13"
+    width={size}
+    height={size}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -188,7 +188,19 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
       {(phase === "sending" || phase === "loading" || phase === "running") && (
         <div className={styles.running} role="status" aria-live="polite">
           <div className={styles.runHead}>
-            <span className={styles.spinner} aria-hidden="true" />
+            <svg
+              className={styles.spinner}
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5" />
+            </svg>
             <b>
               {phase === "sending"
                 ? "写真を送っています"
@@ -223,7 +235,7 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
       {failed && (
         <div className={styles.failed} role="alert">
           <div>
-            <ErrorIcon />
+            <ErrorIcon size={15} />
             <div>
               <b>{failed.title}</b>
               <span>{failed.text}</span>

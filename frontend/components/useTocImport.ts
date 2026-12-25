@@ -171,7 +171,7 @@ export function useTocImport({
     if (blocked || busy) return;
     setSending(true);
     setSendError(null);
-    forget();
+    // 前の結果は、新しいジョブを登録できるまで残す(送信に失敗したら元の表示に戻す)
     let importId: string | null = null;
     try {
       for (const image of images)
@@ -182,7 +182,11 @@ export function useTocImport({
       );
       writeJobId(res.job_id);
       setQueue(0);
+      setConnLost(false);
+      setJob(null);
       setJobId(res.job_id);
+      // 送信中にシートを閉じていても、開き直したら状態が見えるようにする
+      setMethod("photo");
     } catch {
       setSendError(
         "写真を送れませんでした。通信状態を確認して、もう一度お試しください",
@@ -194,7 +198,7 @@ export function useTocImport({
     } finally {
       setSending(false);
     }
-  }, [blocked, busy, images, forget]);
+  }, [blocked, busy, images]);
 
   const cancel = useCallback(async () => {
     if (jobId === null) return;
@@ -221,9 +225,9 @@ export function useTocImport({
   const close = useCallback(() => {
     applied.current = null;
     setSendError(null);
-    if (readJobId() === null) {
+    if (!sending && readJobId() === null) {
       setMethod("manual");
-      if (!sending) clearImages();
+      clearImages();
     } else setMethod("photo");
   }, [sending, clearImages]);
 

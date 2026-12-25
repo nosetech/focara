@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import uuid
@@ -163,7 +162,7 @@ def validate_output(output: Any) -> dict[str, Any]:
         title = item.get("title") if isinstance(item, dict) else None
         title = " ".join(title.split())[:MAX_TITLE_LENGTH] if isinstance(title, str) else ""
         if not title:
-            warnings.append(f"章タイトルが無い項目を除きました: {json.dumps(item)[:100]}")
+            warnings.append("章タイトルが読み取れない項目を除きました")
             continue
         chapters.append({"title": title, "page_start": _page(item.get("page_start"))})
     if not chapters:

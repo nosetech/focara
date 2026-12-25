@@ -64,6 +64,22 @@ test("applyTocResult: 章を置き換え、書名は残す。分からない値�
   assert.equal(deriveDraft(draft).reason, "");
 });
 
+test("applyTocResult: 前の読み取りの総ページ数は引き継がない", () => {
+  const result = (total_pages: number | null) => ({
+    total_pages,
+    chapters: [{ title: "一", page_start: 1 }],
+    sources: [],
+    warnings: [],
+  });
+  const first = applyTocResult(newBookDraft(), result(200));
+  assert.equal(first.total, "200");
+  assert.equal(applyTocResult(first, result(null)).total, "");
+  assert.equal(
+    applyTocResult({ ...first, total: "180" }, result(null)).total,
+    "180",
+  );
+});
+
 test("failText: 種類ごとの表示", () => {
   assert.match(failText("AIRateLimitError: x").title, /利用上限/);
   assert.match(failText("AITimeoutError: x").title, /時間内/);

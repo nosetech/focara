@@ -67,10 +67,14 @@ export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
     ...newChapter(key++, c.page_start === null ? "" : String(c.page_start)),
     title: c.title,
   }));
+  const aiTotal =
+    result.total_pages === null ? undefined : String(result.total_pages);
+  // 手で入れた値は残し、前の読み取りで入れた値は引き継がない
+  const typed = draft.total === draft.aiTotal ? "" : draft.total;
   return {
     ...draft,
-    total:
-      result.total_pages === null ? draft.total : String(result.total_pages),
+    total: aiTotal ?? typed,
+    aiTotal,
     chapters,
     nextKey: key,
   };
