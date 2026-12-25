@@ -6,6 +6,7 @@ from mcp.server.mcpserver import MCPServer
 
 from focara.mcp import package_version
 from focara.mcp.api_client import FocaraApi
+from focara.mcp.skill_catalog import create_skills_extension, load_catalog, register_skill_resources
 from focara.mcp.tools import TOOL_MODULES
 
 SERVER_NAME = "focara"
@@ -22,7 +23,14 @@ def create_server(api: FocaraApi) -> MCPServer:
 
     ツールは `focara.mcp.tools` の各モジュールが登録する。
     """
-    server = MCPServer(SERVER_NAME, version=package_version(), instructions=INSTRUCTIONS)
+    catalog = load_catalog()
+    server = MCPServer(
+        SERVER_NAME,
+        version=package_version(),
+        instructions=INSTRUCTIONS,
+        extensions=[create_skills_extension(catalog)],
+    )
+    register_skill_resources(server, catalog)
     for module in TOOL_MODULES:
         module.register(server, api)
     return server
