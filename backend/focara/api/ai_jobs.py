@@ -70,4 +70,6 @@ def cancel_job(job_id: int, session: SessionDep) -> AIJob:
         session.rollback()
         raise HTTPException(status_code=409, detail="待機中(pending)のジョブだけキャンセルできます")
     session.commit()
-    return _get_or_404(session, job_id)
+    job = _get_or_404(session, job_id)
+    jobs.run_cleanup(job.kind, job.params)
+    return job

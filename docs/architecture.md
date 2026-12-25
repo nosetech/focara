@@ -192,6 +192,12 @@ MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して�
 - 写真: 画像は 1 リクエストに 1 枚ずつ本文で受け取り(休日 CSV の取り込みと同様で、依存を増やさない)、`ai.workdir` 配下の取り込み単位のディレクトリに一時保存してからジョブを登録する。形式・サイズ・枚数の上限を検証し、ファイル名はサーバー側で採番する。画像はジョブの終了(成功・失敗)、順番待ちのキャンセル、起動時の中断ジョブの後処理で削除し、ジョブにならなかった分も起動時に削除する。
 - ジョブ ID はブラウザに保持し、シートを開き直したら直近の取り込みの状態と結果を表示する。
 - ネット検索: `WebSearch` / `WebFetch` のみを許可し、参照元 URL も返させる。
-- `--allowedTools` は許可の追加で制限ではないため、`--tools` で使える組み込みツールを限定し(写真は `Read`、ネット検索は `WebSearch,WebFetch`)、`--setting-sources` と `--strict-mcp-config` でユーザー設定の許可と MCP を引き継がない。`Read` の許可は画像のディレクトリに限る(目次内の指示で別のファイルを読ませないため)。実際の `claude -p` で、指定以外が使えないこと、AI の実行ログに画像の内容が残らないかを確認する。`AIRequest` / `ClaudeCodeProvider` の拡張が必要になる。
+- `--allowedTools` は許可の追加で制限ではないため、`--tools` で使える組み込みツールを限定し(写真は `Read`、ネット検索は `WebSearch,WebFetch`)、`--setting-sources` と `--strict-mcp-config` でユーザー設定の許可と MCP を引き継がない。`Read` の許可は画像のディレクトリに限る(目次内の指示で別のファイルを読ませないため)。実際の `claude -p` で、指定以外が使えないこと、AI の実行ログに画像の内容が残らないかを確認する。
+- 実装(#251): `backend/focara/ai/toc_import.py`(kind `toc_import`)と `api/toc_imports.py`。
+  - API: `POST /api/ai/toc-imports/images?import_id=`(本文は画像1枚。形式は中身の先頭バイトで判定)、`POST /api/ai/toc-imports/{import_id}`(ジョブ登録。202)、`DELETE /api/ai/toc-imports/{import_id}`(ジョブにする前の画像を捨てる)。状態・キャンセルは AI ジョブの API を使う。
+  - 画像は `<ai.workdir>/toc/uploads/<id>/` に受け付け、ジョブにしたら `toc/jobs/<id>/` に移して、そこを `cwd` にする。削除は `jobs.register_cleanup` で登録する。
+  - 制限は `AIRequest(tools=("Read",), isolated=True, cwd=...)`。`--tools Read --setting-sources "" --strict-mcp-config --disable-slash-commands --permission-mode dontAsk --no-session-persistence` を付け、自動メモリと git の情報も渡さない。`--allowedTools` に `Read` は足さない(足すとディレクトリ外も読めるようになる)ため、`cwd` の中だけが読める。
+  - 実行ログに書く前に、画像などの base64 を取り除く(stream-json の出力には読み込んだ画像がそのまま含まれる)。
+  - 確認(Claude Code 2.1.358): 使えるツールは `Read` だけで、`cwd` の外の読み取りは拒否された。
 
 **要約**(AI ジョブ `reading_summary`): ツールを許可せず、章順に並べた子のメモをプロンプトに埋め込んで 1 ページ分の Markdown にまとめる。ジョブの `params` に `book_id` を持たせる。ハンドラは DB を触らない方針(4-2)のままにするため、`JobRunner` に成功後の反映処理を用途ごとに登録できるようにし、成功したときだけ `books.summary` / `summary_generated_at` を更新する(本が削除されていれば何もしない)。同じ本に `pending` / `running` の要約ジョブがあれば 409。本の詳細は直近の要約ジョブの状態とエラーを返す。メモが 0 件なら API でも拒否する。表示は `MarkdownView` を使う。

@@ -11,12 +11,21 @@ class AIRequest:
 
     session_id を渡したときだけ、そのセッションを継続する(省略時は毎回新規)。
     allowed_tools は AI に使わせるツールの許可リスト(空なら許可なし)。
+
+    allowed_tools は許可の追加で制限ではない。使えるものを限定するときは次も指定する。
+    - tools: 使える組み込みツール。None なら限定しない。
+    - isolated: サーバーの利用者設定(許可・MCP・スキル・CLAUDE.md)を引き継がず、
+      事前に許可していない操作は拒否する。会話も保存しない。
+    - cwd: 作業ディレクトリ(省略時はプロバイダの既定)。
     """
 
     prompt: str
     allowed_tools: tuple[str, ...] = ()
     session_id: str | None = None
     system_prompt: str | None = None
+    tools: tuple[str, ...] | None = None
+    isolated: bool = False
+    cwd: Path | None = None
 
 
 @dataclass(frozen=True)

@@ -89,11 +89,15 @@ export async function fetchAppVersion(): Promise<string | null> {
   }
 }
 
-/** 祝日CSVを取り込む。ファイルの中身をそのまま本文で送る(文字コードは backend で判別する)。 */
-export async function importHolidaysCsv<T>(file: Blob): Promise<T> {
-  const res = await fetch(buildUrl("/holidays/import"), {
+/** ファイルの中身をそのまま本文で送る。 */
+async function postFile<T>(
+  url: string,
+  file: Blob,
+  contentType: string,
+): Promise<T> {
+  const res = await fetch(url, {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "text/csv" },
+    headers: { Accept: "application/json", "Content-Type": contentType },
     body: file,
   });
   const text = await res.text();
@@ -105,4 +109,21 @@ export async function importHolidaysCsv<T>(file: Blob): Promise<T> {
   }
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`, data);
   return data as T;
+}
+
+/** 祝日CSVを取り込む。ファイルの中身をそのまま本文で送る(文字コードは backend で判別する)。 */
+export async function importHolidaysCsv<T>(file: Blob): Promise<T> {
+  return postFile<T>(buildUrl("/holidays/import"), file, "text/csv");
+}
+
+/** 目次の写真を1枚送る。2枚目以降は、返った import_id を指定する(形式は backend が中身で判定する)。 */
+export async function uploadTocImage(
+  file: Blob,
+  importId: string | null,
+): Promise<{ import_id: string; count: number }> {
+  return postFile(
+    buildUrl("/ai/toc-imports/images", { import_id: importId }),
+    file,
+    file.type || "application/octet-stream",
+  );
 }

@@ -7,6 +7,7 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from focara.ai import toc_import
 from focara.ai.jobs import JobRunner
 from focara.api.ai_jobs import router as ai_jobs_router
 from focara.api.ai_registrations import router as ai_registrations_router
@@ -21,6 +22,7 @@ from focara.api.projects import router as projects_router
 from focara.api.properties import router as properties_router
 from focara.api.schedule import router as schedule_router
 from focara.api.tasks import router as tasks_router
+from focara.api.toc_imports import router as toc_imports_router
 from focara.config import BACKEND_HOST, load_config
 from focara.db import create_db_engine, upgrade_db
 from focara.habit_generator import auto_cancel_overdue, carry_over_overdue, generate_all
@@ -74,6 +76,15 @@ def _override(dep):
     return app.dependency_overrides.get(dep, dep)
 
 
+def _purge_toc_images() -> None:
+    """前回の起動で残った目次の画像を消す(順番待ちのジョブの分は残す)。"""
+    try:
+        with Session(_override(get_engine)()) as session:
+            toc_import.purge_orphans(session, toc_import.images_root(_override(get_config)()))
+    except Exception:  # noqa: BLE001  失敗しても起動は続ける
+        logging.getLogger(__name__).exception("目次の画像の後始末に失敗しました")
+
+
 def _job_runner() -> JobRunner:
     return JobRunner(
         engine_factory=lambda: _override(get_engine)(),
@@ -84,6 +95,7 @@ def _job_runner() -> JobRunner:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    await asyncio.to_thread(_purge_toc_images)
     tasks = [
         asyncio.create_task(_release_loop()),
         asyncio.create_task(_habit_loop()),
@@ -110,6 +122,7 @@ app.include_router(ai_suggestions_router)
 app.include_router(ai_registrations_router)
 app.include_router(holidays_router)
 app.include_router(books_router)
+app.include_router(toc_imports_router)
 
 
 @app.get("/api/health")

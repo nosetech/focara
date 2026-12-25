@@ -9,6 +9,8 @@
 - 同時実行数は ai.max_concurrency で制限し、超えた分は pending のまま待つ。
 - 失敗(上限到達・異常終了・タイムアウト等の例外)は failed + error に記録する。自動リトライはしない。
 - 起動時に running のまま残っているジョブ(前回の異常終了)は failed(中断)にする。
+- 一時ファイルを持つ用途は register_cleanup で後始末を登録する。ジョブが終わったとき
+  (成功・失敗・キャンセル・中断)に params を渡して呼ぶ。
 """
 
 from __future__ import annotations
@@ -43,12 +45,31 @@ POLL_INTERVAL_SECONDS = 1.0
 SAVE_ATTEMPTS = 3
 SAVE_RETRY_SECONDS = 1.0
 
+# 後始末: ジョブの params を受け取る。複数回呼ばれても問題ないようにする。
+JobCleanup = Callable[[dict[str, Any]], None]
+
 _handlers: dict[str, JobHandler] = {}
+_cleanups: dict[str, JobCleanup] = {}
 
 
 def register_handler(kind: str, handler: JobHandler) -> None:
     """用途(kind)のハンドラを登録する。同じ kind は後から登録したもので置き換える。"""
     _handlers[kind] = handler
+
+
+def register_cleanup(kind: str, cleanup: JobCleanup) -> None:
+    _cleanups[kind] = cleanup
+
+
+def run_cleanup(kind: str, params: dict[str, Any] | None) -> None:
+    """用途の後始末を呼ぶ。失敗してもジョブの処理は止めない。"""
+    cleanup = _cleanups.get(kind)
+    if cleanup is None:
+        return
+    try:
+        cleanup(params or {})
+    except Exception:  # noqa: BLE001
+        logger.exception("AI ジョブ(kind=%s)の後始末に失敗しました", kind)
 
 
 def unregister_handler(kind: str) -> None:
@@ -175,8 +196,13 @@ class JobRunner:
 
     def recover_interrupted(self) -> int:
         with self._session() as session:
+            interrupted = session.execute(
+                select(AIJob.kind, AIJob.params).where(AIJob.status == "running")
+            ).all()
             count = recover_interrupted(session)
             session.commit()
+        for kind, params in interrupted:
+            run_cleanup(kind, params)
         if count:
             logger.warning("中断された AI ジョブを failed にしました: %d 件", count)
         return count
@@ -259,6 +285,8 @@ class JobRunner:
             if not isinstance(e, AIError):
                 logger.exception("AI ジョブ(id=%s, kind=%s)の実行に失敗しました", job_id, kind)
 
+        # 終了の状態が見えた時点で一時ファイルが残らないよう、保存の前に後始末する
+        run_cleanup(kind, params)
         log_path = provider.log_path if provider is not None else None
         self._save(
             job_id,

@@ -4,6 +4,8 @@ producer-desk の orchestrator/orchestrator/agent_runner.py の実行方式に�
 - リクエストごとにワンショット起動し、常駐させない。プロンプトは標準入力で渡す。
 - --output-format stream-json --verbose の NDJSON から最後の result イベントを結果とする。
 - 権限は --dangerously-skip-permissions を使わず --allowedTools で限定する。
+- 信用できない入力(画像など)を読ませるときは tools / isolated で使えるものを限定する。
+- 実行ログには、読み込んだ画像などの中身(base64)を残さない。
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ RATE_LIMIT_STATUSES = frozenset({429})
 # タイムアウト時、SIGTERM 後にこの秒数待っても終わらなければ SIGKILL する。
 _KILL_GRACE_SECONDS = 5
 _SECONDS_PER_DAY = 86400
+_REDACTED = "(省略)"
 
 
 def child_env(base: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -70,6 +73,32 @@ def parse_result_event(lines: list[str]) -> dict | None:
         if isinstance(data, dict) and data.get("type") == "result":
             payload = data
     return payload
+
+
+def _redact(value):
+    if isinstance(value, dict):
+        # API の画像・文書ブロック: {"type": "base64", "data": "..."}
+        if value.get("type") == "base64" and isinstance(value.get("data"), str):
+            return {**value, "data": _REDACTED}
+        # Read ツールの結果の控え: {"file": {"base64": "..."}}
+        return {
+            k: _REDACTED if k == "base64" and isinstance(v, str) else _redact(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    return value
+
+
+def redact_binary(line: str) -> str:
+    """ログに書く NDJSON の行から、base64 の中身を取り除く。"""
+    if '"base64"' not in line:
+        return line
+    try:
+        data = json.loads(line)
+    except json.JSONDecodeError:
+        return "(base64 を含む解釈できない行を省略しました)\n"
+    return json.dumps(_redact(data), ensure_ascii=False) + "\n"
 
 
 def cleanup_old_logs(log_dir: Path, retention_days: int, now: float) -> None:
@@ -139,6 +168,18 @@ class ClaudeCodeProvider(AIProvider):
             "stream-json",
             "--verbose",  # -p で stream-json を使うときは必須
         ]
+        if request.tools is not None:
+            command += ["--tools", ",".join(request.tools)]
+        if request.isolated:
+            command += [
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+                "--permission-mode",
+                "dontAsk",
+                "--no-session-persistence",
+            ]
         if request.allowed_tools:
             command += ["--allowedTools", ",".join(request.allowed_tools)]
         if request.system_prompt:
@@ -157,7 +198,13 @@ class ClaudeCodeProvider(AIProvider):
         self.log_dir.mkdir(parents=True, exist_ok=True)
         cleanup_old_logs(self.log_dir, self.log_retention_days, started.timestamp())
         log_path = self.log_dir / f"{started.strftime('%Y%m%dT%H%M%S%f')}.log"
-        self.workdir.mkdir(parents=True, exist_ok=True)
+        cwd = self.workdir if request.cwd is None else request.cwd
+        cwd.mkdir(parents=True, exist_ok=True)
+        env = child_env(self._env)
+        if request.isolated:
+            env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+            # 作業ディレクトリが git の中にあると、ブランチ名や変更ファイルが会話に渡るため止める
+            env["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"] = "1"
 
         with log_path.open("a", encoding="utf-8") as log:
             log.write(f"session: {session_id}\ncommand: {' '.join(command)}\n")
@@ -165,7 +212,7 @@ class ClaudeCodeProvider(AIProvider):
             try:
                 process = subprocess.Popen(
                     command,
-                    cwd=self.workdir,
+                    cwd=cwd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
@@ -173,7 +220,7 @@ class ClaudeCodeProvider(AIProvider):
                     encoding="utf-8",
                     errors="replace",
                     bufsize=1,
-                    env=child_env(self._env),
+                    env=env,
                     # タイムアウト時に孫プロセスごと止められるよう、別プロセスグループにする
                     start_new_session=True,
                 )
@@ -223,7 +270,7 @@ class ClaudeCodeProvider(AIProvider):
 def _pump(process: subprocess.Popen, log, lines: list[str]) -> None:
     assert process.stdout is not None
     for line in process.stdout:
-        log.write(line)
+        log.write(redact_binary(line))
         log.flush()
         lines.append(line)
 

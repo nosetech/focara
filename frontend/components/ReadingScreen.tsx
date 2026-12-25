@@ -21,7 +21,9 @@ import {
   type BookDraft,
   type BookTask,
 } from "@/lib/reading";
+import { applyTocResult } from "@/lib/tocImport";
 import { BookSheet } from "./BookSheet";
+import { useTocImport } from "./useTocImport";
 import { MarkdownView } from "./MarkdownView";
 import { useOrganize } from "./OrganizeContext";
 import { TaskDetailHost, useIsDesktop } from "./TaskDetailHost";
@@ -76,6 +78,10 @@ export function ReadingScreen() {
   const [draft, setDraft] = useState<BookDraft | null>(null);
   const [regOpen, setRegOpen] = useState(false);
   const [registering, setRegistering] = useState(false);
+  const toc = useTocImport({
+    open: regOpen && draft !== null,
+    onResult: (result) => setDraft((d) => (d ? applyTocResult(d, result) : d)),
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openMemos, setOpenMemos] = useState<ReadonlySet<number>>(new Set());
@@ -501,6 +507,7 @@ export function ReadingScreen() {
     <BookSheet
       variant={desktop ? "panel" : "sheet"}
       draft={draft}
+      toc={toc}
       projects={assignableProjects(projects, draft.projectId)}
       saving={registering}
       onSaving={setRegistering}
@@ -508,10 +515,12 @@ export function ReadingScreen() {
       onClose={() => {
         setRegOpen(false);
         setDraft(null);
+        toc.close();
       }}
       onRegistered={(created) => {
         setRegOpen(false);
         setDraft(null);
+        toc.reset();
         select(created.id);
         setDetail({ state: "ready", book: created });
         void fetchBooks(false);

@@ -271,3 +271,20 @@ def test_log_file_name_uses_timestamp(tmp_path: Path, stub: Path) -> None:
     provider._now = lambda: datetime(2026, 1, 2, 3, 4, 5, 678)
     result = provider.run(AIRequest(prompt="x"))
     assert result.log_path.name == "20260102T030405000678.log"
+
+
+def test_isolated_request_restricts_tools_and_settings(tmp_path, stub):
+    provider = make_provider(tmp_path, stub, "ok")
+    cwd = tmp_path / "images"
+    provider.run(AIRequest(prompt="p", tools=("Read",), isolated=True, cwd=cwd))
+
+    record = json.loads((tmp_path / "record.json").read_text())
+    argv = record["argv"]
+    assert argv[argv.index("--tools") + 1] == "Read"
+    assert argv[argv.index("--setting-sources") + 1] == ""
+    assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
+    assert "--strict-mcp-config" in argv
+    assert "--no-session-persistence" in argv
+    assert "--allowedTools" not in argv
+    assert Path(record["cwd"]).resolve() == cwd.resolve()
+    assert record["env"]["CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS"] == "1"
