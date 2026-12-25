@@ -8,6 +8,8 @@ export interface InboxTask {
   /** 対応期限(YYYY-MM-DD) */
   due_date: string | null;
   created_at: string;
+  /** 読書の章の子タスクなら本の id */
+  book_id?: number | null;
 }
 
 export interface OrganizeFilters {

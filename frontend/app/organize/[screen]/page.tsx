@@ -7,6 +7,7 @@ import { HabitsScreen } from "@/components/HabitsScreen";
 import { HolidaysScreen } from "@/components/HolidaysScreen";
 import { InboxScreen } from "@/components/InboxScreen";
 import { ProjectsScreen } from "@/components/ProjectsScreen";
+import { ReadingScreen } from "@/components/ReadingScreen";
 import { StatusListScreen } from "@/components/StatusListScreen";
 import { OrganizeEmpty } from "@/components/OrganizeStates";
 import { ORGANIZE_SCREENS, isOrganizeScreen } from "@/lib/organize";
@@ -29,6 +30,7 @@ export default async function OrganizeScreenPage({
     return <StatusListScreen status={screen} />;
   if (screen === "habits") return <HabitsScreen />;
   if (screen === "holidays") return <HolidaysScreen />;
+  if (screen === "reading") return <ReadingScreen />;
   if (screen === "day" || screen === "week")
     return <CalendarScreen mode={screen} />;
   const label = ORGANIZE_SCREENS.find((s) => s.key === screen)?.label;

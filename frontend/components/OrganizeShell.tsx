@@ -25,8 +25,13 @@ import {
   type OrganizeCounts,
   type OrganizeScreenKey,
 } from "@/lib/organize";
+import type { Book } from "@/lib/reading";
 import { assignableProjects } from "@/lib/projects";
-import { OrganizeContext, type OrganizeProject } from "./OrganizeContext";
+import {
+  OrganizeContext,
+  type OrganizeProject,
+  type ScreenBack,
+} from "./OrganizeContext";
 import { ThemeIconButton } from "./ThemeIconButton";
 import { Toast, type ToastMessage } from "./Toast";
 import { Brand } from "./Brand";
@@ -118,6 +123,8 @@ export function OrganizeShell({
   const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const [actionEl, setActionEl] = useState<HTMLElement | null>(null);
   const [subOverride, setSubOverride] = useState<string | null>(null);
+  const [screenBack, setScreenBack] = useState<ScreenBack | null>(null);
+  const [panelMinWidth, setPanelMinWidth] = useState(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -136,9 +143,10 @@ export function OrganizeShell({
       apiFetch<{ unreviewed_count: number }>("/ai/registrations/count")
         .then((c) => c.unreviewed_count)
         .catch(() => 0),
+      apiFetch<Book[]>("/books").catch(() => []),
     ])
-      .then(([tasks, habits, aiUnreviewed]) =>
-        setCounts(countTasks(tasks, habits, aiUnreviewed)),
+      .then(([tasks, habits, aiUnreviewed, books]) =>
+        setCounts(countTasks(tasks, habits, aiUnreviewed, books)),
       )
       .catch(() => {});
   }, []);
@@ -377,8 +385,19 @@ export function OrganizeShell({
         <main className={styles.main}>
           <div className={styles.head}>
             <div className={styles.titleRow}>
+              {screenBack && (
+                <button
+                  className={styles.back}
+                  onClick={screenBack.onBack}
+                  aria-label={screenBack.label}
+                >
+                  {chevron("M15 5l-7 7 7 7")}
+                </button>
+              )}
               <div className={styles.titles}>
-                <h1 className={styles.title}>{current?.label ?? "整理"}</h1>
+                <h1 className={styles.title}>
+                  {screenBack?.title ?? current?.label ?? "整理"}
+                </h1>
                 <span className={styles.sub}>{sub}</span>
               </div>
               <div className={styles.titleAction} ref={setActionEl} />
@@ -532,6 +551,8 @@ export function OrganizeShell({
                 toolbarEl,
                 actionEl,
                 setScreenSub: setSubOverride,
+                setScreenBack,
+                setPanelMinWidth,
                 date,
                 setDate,
                 refreshCounts,
@@ -557,7 +578,12 @@ export function OrganizeShell({
 
         <div
           className={styles.panelWrap}
-          style={{ "--detail-w": `${panelWidth.width}px` } as CSSProperties}
+          style={
+            {
+              // 下限は画面幅の4割まで(狭いデスクトップで本文をつぶさない)
+              "--detail-w": `max(${panelWidth.width}px, min(${panelMinWidth}px, 40vw))`,
+            } as CSSProperties
+          }
         >
           <DetailResizeHandle
             width={panelWidth.width}
@@ -571,24 +597,27 @@ export function OrganizeShell({
 
       <Toast toast={toast} />
 
-      {screen !== "holidays" && screen !== "aireview" && !estimate && (
-        <button
-          className={styles.fab}
-          onClick={onQuickAdd}
-          aria-label="inboxに追加"
-        >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
+      {screen !== "holidays" &&
+        screen !== "aireview" &&
+        screen !== "reading" &&
+        !estimate && (
+          <button
+            className={styles.fab}
+            onClick={onQuickAdd}
+            aria-label="inboxに追加"
           >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
-      )}
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        )}
     </div>
   );
 }

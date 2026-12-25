@@ -35,6 +35,8 @@ import { dueWarning } from "@/lib/due";
 import { WarnIcon } from "./WarnIcon";
 import { DateInput } from "./DateInput";
 import { MarkdownView } from "./MarkdownView";
+import { BOOK_ICON } from "./BookIcon";
+import { pageRange } from "@/lib/reading";
 import { DetailResizeHandle } from "./DetailResizeHandle";
 import { useDetailWidth } from "./useDetailWidth";
 import styles from "./TaskDetail.module.css";
@@ -123,6 +125,7 @@ export function TaskDetail({
   onMakeHabit,
   aiPending,
   listValues,
+  onOpenBook,
   variant = "sheet",
 }: {
   taskId: number;
@@ -135,6 +138,8 @@ export function TaskDetail({
   aiPending?: AiPending;
   /** 一覧側で行内編集する画面が渡す現在値。変わったら表示を合わせる */
   listValues?: ListValues;
+  /** 読書の子の「本を開く」。省略時は読書画面へ移動する */
+  onOpenBook?: (bookId: number) => void;
   /** sheet: 画面下から出るシート(モバイル)/ panel: 整理画面の右ペインに埋め込む */
   variant?: "sheet" | "panel";
 }) {
@@ -161,6 +166,13 @@ export function TaskDetail({
   const [habit, setHabit] = useState<Habit | null>(null);
   const [occurrence, setOccurrence] = useState<string | null>(null);
   const [isChild, setIsChild] = useState(false);
+  // 読書の章の子タスクのとき、本の id と書名・ページ範囲
+  const [reading, setReading] = useState<{
+    bookId: number;
+    bookTitle: string;
+    pageStart: number | null;
+    pageEnd: number | null;
+  } | null>(null);
   const [memo, setMemo] = useState("");
   /** メモの表示タブ。読み込み時にメモがあればプレビュー、空なら編集で開く(デザイン準拠) */
   const [memoTab, setMemoTab] = useState<"edit" | "prev">("edit");
@@ -210,6 +222,13 @@ export function TaskDetail({
         task.habit_id != null
           ? await apiFetch<Habit>(`/habits/${task.habit_id}`).catch(() => null)
           : null;
+      const book =
+        task.book_id != null
+          ? // 書名だけなので、章とメモを含まない一覧から取る
+            await apiFetch<{ id: number; title: string }[]>("/books")
+              .then((bs) => bs.find((b) => b.id === task.book_id) ?? null)
+              .catch(() => null)
+          : null;
       const f = splitFixed(
         task.fixed_at,
         task.fixed_end_at,
@@ -217,6 +236,16 @@ export function TaskDetail({
       );
       setIsChild(task.habit_id != null);
       setHabit(parent);
+      setReading(
+        task.book_id != null
+          ? {
+              bookId: task.book_id,
+              bookTitle: book?.title ?? "本",
+              pageStart: task.page_start,
+              pageEnd: task.page_end,
+            }
+          : null,
+      );
       setOccurrence(task.occurrence_date);
       setTitle(task.title);
       savedTitle.current = task.title;
@@ -977,7 +1006,7 @@ export function TaskDetail({
                       {c.label}
                     </button>
                   ))}
-                  {onMakeHabit && status === "inbox" && (
+                  {onMakeHabit && status === "inbox" && !reading && (
                     <button
                       className={styles.chipHabit}
                       disabled={busy || done || title.trim() === ""}
@@ -999,6 +1028,64 @@ export function TaskDetail({
                       習慣にする
                     </button>
                   )}
+                </div>
+              )}
+              {reading && (
+                <div className={`${styles.habitCard} ${styles.readingCard}`}>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={BOOK_ICON} />
+                  </svg>
+                  <div className={styles.habitText}>
+                    <span className={styles.habitKicker}>読書のタスク</span>
+                    <span
+                      className={styles.habitLine}
+                      title={reading.bookTitle}
+                    >
+                      {reading.bookTitle}
+                    </span>
+                    <span
+                      className={styles.pageLine}
+                      data-empty={
+                        reading.pageStart && reading.pageEnd ? undefined : ""
+                      }
+                    >
+                      {reading.pageStart && reading.pageEnd
+                        ? `${pageRange(reading.pageStart, reading.pageEnd)}（${reading.pageEnd - reading.pageStart + 1}ページ）`
+                        : "ページ未設定 · 見積は空です"}
+                    </span>
+                  </div>
+                  <button
+                    className={styles.habitOpen}
+                    onClick={() => {
+                      flush();
+                      if (onOpenBook) onOpenBook(reading.bookId);
+                      else
+                        router.push(`/organize/reading?open=${reading.bookId}`);
+                    }}
+                  >
+                    本を開く
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
                 </div>
               )}
               {isChild && (

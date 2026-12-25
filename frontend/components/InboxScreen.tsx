@@ -105,24 +105,32 @@ export function InboxScreen() {
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 
   /** 元のタスクのプロパティ名・予定時刻を取得してから、習慣の作成シートを開く。 */
-  const openHabit = useCallback(async (src: InboxTask) => {
-    let seed: Partial<HabitDraft> = {};
-    try {
-      const [task, props] = await Promise.all([
-        apiFetch<{ fixed_at: string | null; fixed_end_at: string | null }>(
-          `/tasks/${src.id}`,
-        ),
-        apiFetch<
-          { key: string; value_type: PropertyType; unit: string | null }[]
-        >(`/tasks/${src.id}/properties`),
-      ]);
-      seed = seedFromTask(task, props);
-    } catch {
-      // 取得できなくても、タイトルなどだけで作成シートを開く
-    }
-    setHabitSeed(seed);
-    setHabitFrom(src);
-  }, []);
+  const openHabit = useCallback(
+    async (src: InboxTask) => {
+      // 読書の子は習慣にできない(元のタスクを取り除くと本の章が欠ける)
+      if (src.book_id != null) {
+        showToast({ msg: "読書のタスクは習慣にできません" });
+        return;
+      }
+      let seed: Partial<HabitDraft> = {};
+      try {
+        const [task, props] = await Promise.all([
+          apiFetch<{ fixed_at: string | null; fixed_end_at: string | null }>(
+            `/tasks/${src.id}`,
+          ),
+          apiFetch<
+            { key: string; value_type: PropertyType; unit: string | null }[]
+          >(`/tasks/${src.id}/properties`),
+        ]);
+        seed = seedFromTask(task, props);
+      } catch {
+        // 取得できなくても、タイトルなどだけで作成シートを開く
+      }
+      setHabitSeed(seed);
+      setHabitFrom(src);
+    },
+    [showToast],
+  );
 
   /** ステータスを振り分ける。成功したタスクは inbox から消える。 */
   const assign = useCallback(

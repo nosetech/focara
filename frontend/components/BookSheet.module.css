@@ -1,0 +1,585 @@
+/* 値は issue-248-book-sheet.dc.html に合わせる。外枠は TaskDetail.module.css を使う */
+
+/* モバイルは全画面のボトムシート */
+.root[data-variant="sheet"] .sheet {
+  height: calc(100% - 44px);
+  max-height: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink3);
+}
+
+.step {
+  color: var(--ink2);
+}
+
+.intro {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.fields {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+
+.label {
+  width: 96px;
+  flex: none;
+  font-size: 13px;
+  color: var(--ink3);
+}
+
+.required {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+.input,
+.cell {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  outline: none;
+}
+
+.input {
+  flex: 1;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.input:focus,
+.cell:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+.input[aria-invalid],
+.cell[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.num,
+.page {
+  font-family: var(--font-mono), monospace;
+  text-align: right;
+}
+
+.unit {
+  flex: none;
+  width: 40px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.chapters {
+  margin-top: 22px;
+}
+
+.chHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.chLabel {
+  font-size: 13px;
+  color: var(--ink3);
+  margin-right: 6px;
+}
+
+.chCount {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.chCount b,
+.totals b {
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.add {
+  height: 32px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.add:hover {
+  border-color: var(--ink3);
+}
+
+/* 列見出しは右ペイン(横並び)でのみ出す */
+.columns {
+  display: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+/* モバイルは2段(タイトル+メニュー / ページと見積) */
+.rowMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell {
+  height: 40px;
+  font-size: 16px;
+}
+
+.chTitle {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  padding: 0 8px;
+}
+
+.pages {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.p {
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.page {
+  width: 54px;
+  flex: none;
+  padding: 0 6px;
+}
+
+.page[data-auto] {
+  color: var(--ink2);
+}
+
+.dash {
+  width: 10px;
+  text-align: center;
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+.est {
+  flex: 1;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono), monospace;
+  font-size: 12.5px;
+}
+
+.est[data-empty] {
+  color: var(--ink3);
+}
+
+.menuWrap {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+}
+
+.menuButton {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
+  background: var(--sunk);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: 36px;
+  z-index: 5;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.menu button {
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu button:hover {
+  background: var(--sunk);
+}
+
+.menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.menu button[data-danger] {
+  color: var(--danger);
+}
+
+/* メニューの外を押したら閉じる */
+.menuBack {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--sunk);
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.split .page {
+  width: 60px;
+  background: var(--surface);
+}
+
+.splitActions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.splitActions button {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.splitActions button[data-primary] {
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 700;
+}
+
+.splitActions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.splitMsg {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+.splitMsg[data-bad] {
+  color: var(--danger);
+}
+
+.error,
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.warn {
+  color: color-mix(in oklab, var(--danger) 62%, var(--ink2));
+}
+
+.error svg,
+.warn svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.none {
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.foot {
+  flex: none;
+  position: relative;
+  z-index: 6;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 12px 20px calc(30px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.totals {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.unknown {
+  color: var(--ink3);
+}
+
+.saveError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.saveError span {
+  flex: 1;
+  min-width: 0;
+}
+
+.saveError button {
+  flex: none;
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.note {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink3);
+}
+
+.submit {
+  flex: none;
+  height: 48px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.submit[aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+
+.reason {
+  font-size: 12px;
+  color: var(--ink2);
+  text-align: right;
+}
+
+/* デスクトップ(右ペイン)は1行にまとめる */
+.root[data-variant="panel"] .input {
+  height: 38px;
+  font-size: 14px;
+}
+
+.root[data-variant="panel"] .cell {
+  height: 32px;
+  font-size: 13px;
+}
+
+.root[data-variant="panel"] .columns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.root[data-variant="panel"] .columns span:first-child {
+  flex: 1;
+  min-width: 0;
+  padding-left: 2px;
+}
+
+.root[data-variant="panel"] .columns span:nth-child(2),
+.root[data-variant="panel"] .columns span:nth-child(4) {
+  width: 54px;
+  text-align: center;
+}
+
+.root[data-variant="panel"] .columns span:nth-child(3) {
+  width: 10px;
+}
+
+.root[data-variant="panel"] .columns span:nth-child(5) {
+  width: 76px;
+  text-align: right;
+}
+
+.root[data-variant="panel"] .columns span:last-child {
+  width: 32px;
+}
+
+.root[data-variant="panel"] .rowMain {
+  display: flex;
+}
+
+.root[data-variant="panel"] .chTitle {
+  flex: 1 1 auto;
+}
+
+.root[data-variant="panel"] .pages {
+  flex: none;
+}
+
+.root[data-variant="panel"] .p {
+  display: none;
+}
+
+.root[data-variant="panel"] .est {
+  width: 76px;
+  flex: none;
+}
+
+.root[data-variant="panel"] .foot {
+  padding-bottom: 16px;
+}
+
+.spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

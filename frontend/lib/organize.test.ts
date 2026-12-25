@@ -9,7 +9,7 @@ import {
 } from "./organize.ts";
 
 test("整理画面のキーを判定できる", () => {
-  assert.equal(ORGANIZE_SCREENS.length, 11);
+  assert.equal(ORGANIZE_SCREENS.length, 12);
   assert.ok(isOrganizeScreen("holidays"));
   assert.ok(isOrganizeScreen("inbox"));
   assert.ok(isOrganizeScreen("aireview"));
@@ -37,6 +37,7 @@ test("件数はステータスごとに数え、assign は日付未設定の nex
     someday: 0,
     habits: 2,
     endedHabits: 0,
+    reading: 0,
   });
 });
 
@@ -55,6 +56,7 @@ test("日付ラベルと補足", () => {
     someday: 0,
     habits: 0,
     endedHabits: 0,
+    reading: 0,
   };
   assert.equal(screenSub("inbox", counts, d), "3件 · 未整理");
 });
@@ -70,6 +72,7 @@ test("日付が決まる前(null)は補足に日付を出さない", () => {
     someday: 0,
     habits: 0,
     endedHabits: 0,
+    reading: 0,
   };
   assert.equal(screenSub("day", counts, null), "");
   assert.equal(screenSub("week", counts, null), "");
@@ -102,6 +105,7 @@ test("習慣の補足は終了した習慣があれば件数と表示状態を�
     someday: 0,
     habits: 2,
     endedHabits: 3,
+    reading: 0,
   };
   assert.equal(
     screenSub("habits", counts, d),
@@ -128,6 +132,7 @@ test("AI登録の確認の補足は未確認の件数", () => {
     someday: 0,
     habits: 0,
     endedHabits: 0,
+    reading: 0,
   };
   assert.equal(screenSub("aireview", counts, null), "未確認 5件");
   assert.equal(screenSub("aireview", null, null), "");

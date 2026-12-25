@@ -10,6 +10,12 @@ export interface OrganizeProject {
   completed_at?: string | null;
 }
 
+export interface ScreenBack {
+  title: string;
+  label: string;
+  onBack: () => void;
+}
+
 /** 整理画面の共通シェルが持つ状態(絞り込み・プロジェクト・詳細パネル・トースト)を各画面へ渡す。 */
 export interface OrganizeContextValue {
   filters: OrganizeFilters;
@@ -31,6 +37,10 @@ export interface OrganizeContextValue {
   actionEl: HTMLElement | null;
   /** 見出しの補足を画面側から差し替える(null で既定に戻す) */
   setScreenSub: (sub: string | null) => void;
+  /** 見出しを差し替えて戻るボタンを出す(モバイルの詳細の階層。null で既定に戻す) */
+  setScreenBack: (back: ScreenBack | null) => void;
+  /** 詳細パネルの幅の下限(px)。幅の要るシートを出す画面が指定する(0 で解除) */
+  setPanelMinWidth: (width: number) => void;
   /** 日付ナビで選んでいる日。ハイドレーション後に今日が入るまでは null(読み込み中として扱う) */
   date: Date | null;
   setDate: (date: Date) => void;
