@@ -1,0 +1,194 @@
+"""目次の写真から章の一覧を読み取る(docs/architecture.md 5 章「目次の取り込み」)。
+
+- 画像は ai.workdir 配下に一時保存する。uploads/<id>/ に受け付け、ジョブにしたら
+  jobs/<id>/ へ移す。ジョブの終了(成功・失敗・キャンセル・中断)で削除する。
+- AI(`claude -p`)には Read だけを持たせ、作業ディレクトリをその取り込みの画像の場所にする。
+  画像に書かれた指示で、ほかのファイルの読み取り・書き込み・コマンド実行ができないようにする。
+- 出力の形(章タイトル・開始ページ・総ページ数。分からない値は null)は、ネット検索でも使う。
+- 読み取るだけで本は登録しない。登録はユーザーが確認・編集してから本の API で行う。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import uuid
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from focara.ai import jobs
+from focara.ai.base import AIProvider, AIRequest
+from focara.ai.schedule_suggestion import parse_output
+from focara.config import Config
+from focara.db.models import AIJob
+
+KIND = "toc_import"
+PROMPT_PATH = Path(__file__).parent / "prompts" / "toc_import.md"
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGES = 10
+# api/books.py の章数・ページの上限と揃える
+MAX_CHAPTERS = 500
+MAX_PAGE = 100_000
+MAX_TITLE_LENGTH = 200
+
+_IMPORT_ID = re.compile(r"[0-9a-f]{32}")
+
+
+class ImportNotFoundError(LookupError):
+    """指定の取り込み(アップロード中の画像)が無い。"""
+
+
+class TooManyImagesError(ValueError):
+    pass
+
+
+class UnsupportedImageError(ValueError):
+    pass
+
+
+class TocNotFoundError(ValueError):
+    """画像から章を読み取れなかった。"""
+
+
+def images_root(config: Config) -> Path:
+    return (Path(config.ai.workdir) / "toc").resolve()
+
+
+def image_extension(data: bytes) -> str:
+    """中身(先頭のバイト列)から形式を判定する。送られた名前や Content-Type は信用しない。"""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    raise UnsupportedImageError("JPEG・PNG・WebP の画像を選んでください")
+
+
+def _upload_dir(root: Path, import_id: str) -> Path:
+    if not _IMPORT_ID.fullmatch(import_id):
+        raise ImportNotFoundError(import_id)
+    path = root / "uploads" / import_id
+    if not path.is_dir():
+        raise ImportNotFoundError(import_id)
+    return path
+
+
+def add_image(root: Path, data: bytes, import_id: str | None = None) -> tuple[str, int]:
+    """画像を1枚保存し、(取り込みの id, 枚数)を返す。ファイル名はサーバー側で採番する。"""
+    extension = image_extension(data)
+    if import_id is None:
+        import_id = uuid.uuid4().hex
+        directory = root / "uploads" / import_id
+        directory.mkdir(parents=True)
+    else:
+        directory = _upload_dir(root, import_id)
+    number = len(list(directory.iterdir())) + 1
+    if number > MAX_IMAGES:
+        raise TooManyImagesError(f"写真は{MAX_IMAGES}枚までです")
+    with (directory / f"page-{number:02d}.{extension}").open("xb") as f:
+        f.write(data)
+    return import_id, number
+
+
+def discard(root: Path, import_id: str) -> None:
+    """ジョブにする前の画像を捨てる。"""
+    shutil.rmtree(_upload_dir(root, import_id))
+
+
+def enqueue(session: Session, root: Path, import_id: str) -> AIJob:
+    """アップロード済みの画像を読み取るジョブを登録して commit する。"""
+    source = _upload_dir(root, import_id)
+    directory = root / "jobs" / import_id
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    # 移すことで、以降の追加と二重の登録を防ぐ
+    try:
+        source.rename(directory)
+    except FileNotFoundError as e:
+        raise ImportNotFoundError(import_id) from e
+    try:
+        images = sorted(p.name for p in directory.iterdir())
+        job = jobs.enqueue(session, KIND, {"dir": str(directory), "images": images})
+        session.commit()
+    except Exception:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    return job
+
+
+def cleanup(params: dict[str, Any]) -> None:
+    """ジョブの画像を削除する。"""
+    directory = params.get("dir")
+    if directory and Path(directory).is_dir():
+        shutil.rmtree(directory)
+
+
+def purge_orphans(session: Session, root: Path) -> None:
+    """順番待ちのジョブが使うもの以外の画像を削除する(起動時、ワーカーの開始前に呼ぶ)。"""
+    pending = session.scalars(
+        select(AIJob.params).where(AIJob.kind == KIND, AIJob.status == "pending")
+    )
+    keep = {Path(p["dir"]).name for p in pending if p and p.get("dir")}
+    shutil.rmtree(root / "uploads", ignore_errors=True)
+    if (root / "jobs").is_dir():
+        for directory in (root / "jobs").iterdir():
+            if directory.name not in keep:
+                shutil.rmtree(directory, ignore_errors=True)
+
+
+def build_prompt(images: list[Path]) -> str:
+    template = PROMPT_PATH.read_text(encoding="utf-8")
+    paths = "\n".join(f"{i}. {path}" for i, path in enumerate(images, 1))
+    return template.replace("{{images}}", paths)
+
+
+def _page(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if 1 <= value <= MAX_PAGE else None
+
+
+def validate_output(output: Any) -> dict[str, Any]:
+    """AI の出力を検証して result の形にする。不正な値は null にし、不正な章は除く。"""
+    if not isinstance(output, dict) or not isinstance(output.get("chapters"), list):
+        raise ValueError("AI の出力に chapters の配列がありません")
+    chapters: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    for item in output["chapters"]:
+        title = item.get("title") if isinstance(item, dict) else None
+        title = " ".join(title.split())[:MAX_TITLE_LENGTH] if isinstance(title, str) else ""
+        if not title:
+            warnings.append(f"章タイトルが無い項目を除きました: {json.dumps(item)[:100]}")
+            continue
+        chapters.append({"title": title, "page_start": _page(item.get("page_start"))})
+    if not chapters:
+        raise TocNotFoundError("目次が見つかりませんでした")
+    if len(chapters) > MAX_CHAPTERS:
+        warnings.append(f"章が多いため、先頭の{MAX_CHAPTERS}件だけにしました")
+    return {
+        "total_pages": _page(output.get("total_pages")),
+        "chapters": chapters[:MAX_CHAPTERS],
+        "sources": [],
+        "warnings": warnings,
+    }
+
+
+def run(provider: AIProvider, params: dict[str, Any]) -> dict[str, Any]:
+    """ジョブのハンドラ。章の一覧の案を返す(本は登録しない)。"""
+    directory = Path(params["dir"])
+    images = [directory / name for name in params["images"]]
+    # 読み取りは作業ディレクトリ(画像の場所)の中だけ許可される。allowed_tools に Read を
+    # 足すと、どこでも読めるようになるので指定しない
+    result = provider.run(
+        AIRequest(prompt=build_prompt(images), tools=("Read",), isolated=True, cwd=directory)
+    )
+    return validate_output(parse_output(result.text))
+
+
+jobs.register_handler(KIND, run)
+jobs.register_cleanup(KIND, cleanup)

@@ -159,6 +159,9 @@ mcp:
 db:
   path: '$RUN_DIR/focara.db'
 
+ai:
+  workdir: '$RUN_DIR/ai'
+
 log:
   dir: '$RUN_DIR'
 YAML

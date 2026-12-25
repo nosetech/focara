@@ -18,8 +18,10 @@ import {
   type ChapterRow,
 } from "@/lib/reading";
 import { BOOK_ICON } from "./BookIcon";
+import { BookPhoto } from "./BookPhoto";
 import { NumberInput } from "./NumberInput";
 import { WarnIcon } from "./WarnIcon";
+import type { BookMethod, TocImport } from "./useTocImport";
 import styles from "./TaskDetail.module.css";
 import own from "./BookSheet.module.css";
 
@@ -39,10 +41,24 @@ const icon = (d: string, size = 14, width = 1.8) => (
   </svg>
 );
 
-/** 本の登録・確認シート(手入力)。登録するまでタスクは作らない。 */
+const METHODS: { key: BookMethod; label: string; path: string }[] = [
+  {
+    key: "manual",
+    label: "手入力",
+    path: "M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4",
+  },
+  {
+    key: "photo",
+    label: "目次の写真",
+    path: "M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  },
+];
+
+/** 本の登録・確認シート(手入力・目次の写真)。登録するまでタスクは作らない。 */
 export function BookSheet({
   variant,
   draft,
+  toc,
   projects,
   saving,
   onSaving,
@@ -52,6 +68,8 @@ export function BookSheet({
 }: {
   variant: "sheet" | "panel";
   draft: BookDraft;
+  /** 目次の写真の読み取り。閉じても続くように、呼び出し側が持つ */
+  toc: TocImport;
   projects: { id: number; name: string }[];
   /** 登録中。シートを閉じて開き直しても二重に登録しないよう、呼び出し側が持つ */
   saving: boolean;
@@ -69,7 +87,20 @@ export function BookSheet({
   );
   const result = deriveDraft(draft);
   const { rows } = result;
-  const blocked = saving || result.reason !== "";
+  const blocked = saving || toc.busy || result.reason !== "";
+  const { method, busy } = toc;
+  const read =
+    method === "photo" && toc.phase === "succeeded" ? toc.job?.result : null;
+  // 写真は、読み取った案が出るまで入力欄を出さない
+  const showForm = method === "manual" || !!read;
+  const step =
+    toc.phase === "pending"
+      ? "順番待ち"
+      : busy
+        ? "読み取り中"
+        : read
+          ? "確認・編集"
+          : METHODS.find((m) => m.key === method)?.label;
 
   const register = async () => {
     if (blocked) return;
@@ -352,7 +383,7 @@ export function BookSheet({
             {icon(BOOK_ICON)}
             <span>本を登録</span>
             <span className={own.sep} />
-            <span className={own.step}>手入力</span>
+            <span className={own.step}>{step}</span>
           </div>
           <button
             type="button"
@@ -365,89 +396,122 @@ export function BookSheet({
         </div>
 
         <div className={styles.body}>
-          <p className={own.intro}>
-            下の項目と章を入力してください。章は目次を見ながら、開始ページだけ入れれば終了ページは自動で入ります。
-          </p>
-          <div className={own.fields}>
-            {field("title", "書名", {
-              placeholder: "書名を入力",
-              required: true,
-            })}
-            {field("author", "著者", { placeholder: "任意" })}
-            {field("total", "総ページ数", {
-              numeric: true,
-              unit: "ページ",
-              placeholder: "任意",
-              bad: result.totalError !== "",
-            })}
-            {field("mpp", "1ページあたり", {
-              numeric: true,
-              unit: "分",
-              placeholder: "2",
-              bad: result.mppError !== "",
-            })}
-            <div className={own.field}>
-              <label htmlFor="book-project" className={own.label}>
-                プロジェクト
-              </label>
-              <select
-                id="book-project"
-                className={own.input}
-                value={draft.projectId ?? ""}
-                onChange={(e) =>
-                  onDraft({
-                    ...draft,
-                    projectId: Number(e.target.value) || null,
-                  })
-                }
-              >
-                <option value="">なし</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <section className={own.chapters} aria-labelledby="book-chapters">
-            <div className={own.chHead}>
-              <div>
-                <span id="book-chapters" className={own.chLabel}>
-                  章
-                </span>
-                <span className={own.chCount}>
-                  <b>{rows.length}</b>章 · ページ順
-                </span>
-              </div>
+          <div className={own.methodLabel}>作り方</div>
+          <div className={own.methods} role="group" aria-label="作り方">
+            {METHODS.map((m) => (
               <button
+                key={m.key}
                 type="button"
-                className={own.add}
-                onClick={() => {
-                  setAdded(draft.nextKey);
-                  onDraft(addChapter(draft));
-                }}
+                aria-pressed={method === m.key}
+                disabled={busy && method !== m.key}
+                onClick={() => toc.setMethod(m.key)}
               >
-                {icon("M12 5v14M5 12h14", 13, 2)}
-                章を追加
+                {icon(m.path)}
+                {m.label}
               </button>
-            </div>
-            <div className={own.columns} aria-hidden="true">
-              <span>章タイトル</span>
-              <span>開始</span>
-              <span />
-              <span>終了</span>
-              <span>見積</span>
-              <span />
-            </div>
-            {rows.map(chapter)}
-            {rows.length === 0 && (
-              <div className={own.none}>
-                章がまだありません。「章を追加」から目次の順に入れてください。
+            ))}
+          </div>
+          {method === "manual" && (
+            <p className={own.intro}>
+              下の項目と章を入力してください。章は目次を見ながら、開始ページだけ入れれば終了ページは自動で入ります。
+            </p>
+          )}
+          {method === "photo" && <BookPhoto toc={toc} />}
+          {showForm && (
+            <>
+              {read && (
+                <div className={own.aiNote} role="note">
+                  <p>
+                    写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。
+                  </p>
+                  {read.warnings.map((w) => (
+                    <p key={w}>{w}</p>
+                  ))}
+                </div>
+              )}
+              <div className={own.fields}>
+                {field("title", "書名", {
+                  placeholder: "書名を入力",
+                  required: true,
+                  bad: !!read && !draft.title.trim(),
+                })}
+                {field("author", "著者", { placeholder: "任意" })}
+                {field("total", "総ページ数", {
+                  numeric: true,
+                  unit: "ページ",
+                  placeholder: "任意",
+                  bad: result.totalError !== "",
+                })}
+                {field("mpp", "1ページあたり", {
+                  numeric: true,
+                  unit: "分",
+                  placeholder: "2",
+                  bad: result.mppError !== "",
+                })}
+                <div className={own.field}>
+                  <label htmlFor="book-project" className={own.label}>
+                    プロジェクト
+                  </label>
+                  <select
+                    id="book-project"
+                    className={own.input}
+                    value={draft.projectId ?? ""}
+                    onChange={(e) =>
+                      onDraft({
+                        ...draft,
+                        projectId: Number(e.target.value) || null,
+                      })
+                    }
+                  >
+                    <option value="">なし</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            )}
-          </section>
+
+              <section className={own.chapters} aria-labelledby="book-chapters">
+                <div className={own.chHead}>
+                  <div>
+                    <span id="book-chapters" className={own.chLabel}>
+                      章
+                    </span>
+                    <span className={own.chCount}>
+                      <b>{rows.length}</b>章 · ページ順
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={own.add}
+                    onClick={() => {
+                      setAdded(draft.nextKey);
+                      onDraft(addChapter(draft));
+                    }}
+                  >
+                    {icon("M12 5v14M5 12h14", 13, 2)}
+                    章を追加
+                  </button>
+                </div>
+                <div className={own.columns} aria-hidden="true">
+                  <span>章タイトル</span>
+                  <span>開始</span>
+                  <span />
+                  <span>終了</span>
+                  <span>見積</span>
+                  <span />
+                </div>
+                {rows.map(chapter)}
+                {rows.length === 0 && (
+                  <div className={own.none}>
+                    章がまだありません。「章を追加」から目次の順に入れてください。
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
 
         {menuFor !== null && (
@@ -458,51 +522,55 @@ export function BookSheet({
           />
         )}
 
-        <div className={own.foot}>
-          <div className={own.totals}>
-            <span>
-              <b>{rows.length}</b>章
-            </span>
-            <span>
-              <b>{result.pageSum}</b>ページ
-            </span>
-            <span>
-              見積{" "}
-              <b>
-                {result.estimateSum ? formatEstimate(result.estimateSum) : "—"}
-              </b>
-            </span>
-            {result.unknown > 0 && (
-              <span className={own.unknown}>
-                ページ不明 {result.unknown}章は見積なし
+        {showForm && (
+          <div className={own.foot}>
+            <div className={own.totals}>
+              <span>
+                <b>{rows.length}</b>章
               </span>
+              <span>
+                <b>{result.pageSum}</b>ページ
+              </span>
+              <span>
+                見積{" "}
+                <b>
+                  {result.estimateSum
+                    ? formatEstimate(result.estimateSum)
+                    : "—"}
+                </b>
+              </span>
+              {result.unknown > 0 && (
+                <span className={own.unknown}>
+                  ページ不明 {result.unknown}章は見積なし
+                </span>
+              )}
+            </div>
+            {error && (
+              <div className={own.saveError} role="alert">
+                <span>{error}</span>
+                <button type="button" onClick={() => void register()}>
+                  再試行
+                </button>
+              </div>
             )}
-          </div>
-          {error && (
-            <div className={own.saveError} role="alert">
-              <span>{error}</span>
-              <button type="button" onClick={() => void register()}>
-                再試行
+            <div className={own.footRow}>
+              <span className={own.note}>
+                登録するまでタスクは作られません。登録すると、章ごとに「次にやる」のタスクができます。
+              </span>
+              <button
+                type="button"
+                className={own.submit}
+                disabled={blocked}
+                aria-busy={saving}
+                onClick={() => void register()}
+              >
+                {saving && <span className={own.spinner} aria-hidden="true" />}
+                {saving ? "登録中…" : `${rows.length}章を登録`}
               </button>
             </div>
-          )}
-          <div className={own.footRow}>
-            <span className={own.note}>
-              登録するまでタスクは作られません。登録すると、章ごとに「次にやる」のタスクができます。
-            </span>
-            <button
-              type="button"
-              className={own.submit}
-              disabled={blocked}
-              aria-busy={saving}
-              onClick={() => void register()}
-            >
-              {saving && <span className={own.spinner} aria-hidden="true" />}
-              {saving ? "登録中…" : `${rows.length}章を登録`}
-            </button>
+            {result.reason && <div className={own.reason}>{result.reason}</div>}
           </div>
-          {result.reason && <div className={own.reason}>{result.reason}</div>}
-        </div>
+        )}
       </div>
     </div>
   );
