@@ -459,6 +459,10 @@
   flex-wrap: wrap;
   gap: 2px 10px;
   font-size: 12px;
+  color: var(--ink3);
+}
+
+.chMeta .mono {
   color: var(--ink2);
 }
 
@@ -578,6 +582,14 @@
   font-family: var(--font-mono), monospace;
 }
 
+.dialogCounts span:last-child {
+  color: var(--ink2);
+}
+
+.dialogCounts span:last-child b {
+  font-weight: 400;
+}
+
 .dialogActions {
   display: flex;
   justify-content: flex-end;
@@ -672,5 +684,11 @@
 @container (max-width: 619px) {
   .listColumn:not(:only-child) {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
   }
 }

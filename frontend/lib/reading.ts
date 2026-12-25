@@ -328,15 +328,19 @@ export function sortChapters(draft: BookDraft): BookDraft {
   return { ...draft, chapters: [...head, ...groups.flatMap((g) => g.items)] };
 }
 
+/** 開始ページは、前の章の終了を手入力しているときだけ「終了 + 1」を入れる。 */
 export function addChapter(draft: BookDraft): BookDraft {
   const { rows } = deriveDraft(draft);
-  const lastEnd = rows.at(-1)?.end ?? null;
+  const last = rows.at(-1);
+  const total = toNumber(draft.total);
+  // 自動の終了は総ページ数まで伸びているので、その次は指せない
+  const next =
+    last && !last.draft.endAuto && last.end !== null ? last.end + 1 : null;
+  const start =
+    next !== null && (total === null || next <= total) ? String(next) : "";
   return {
     ...draft,
-    chapters: [
-      ...draft.chapters,
-      newChapter(draft.nextKey, lastEnd === null ? "" : String(lastEnd + 1)),
-    ],
+    chapters: [...draft.chapters, newChapter(draft.nextKey, start)],
     nextKey: draft.nextKey + 1,
   };
 }

@@ -6,7 +6,6 @@ import { formatEstimate } from "@/lib/inbox";
 import {
   addChapter,
   deriveDraft,
-  digits,
   mergeWithNext,
   registerBody,
   removeChapter,
@@ -19,6 +18,7 @@ import {
   type ChapterRow,
 } from "@/lib/reading";
 import { BOOK_ICON } from "./BookIcon";
+import { NumberInput } from "./NumberInput";
 import { WarnIcon } from "./WarnIcon";
 import styles from "./TaskDetail.module.css";
 import own from "./BookSheet.module.css";
@@ -44,6 +44,8 @@ export function BookSheet({
   variant,
   draft,
   projects,
+  saving,
+  onSaving,
   onDraft,
   onClose,
   onRegistered,
@@ -51,12 +53,16 @@ export function BookSheet({
   variant: "sheet" | "panel";
   draft: BookDraft;
   projects: { id: number; name: string }[];
+  /** 登録中。シートを閉じて開き直しても二重に登録しないよう、呼び出し側が持つ */
+  saving: boolean;
+  onSaving: (saving: boolean) => void;
   onDraft: (next: BookDraft) => void;
   onClose: () => void;
   onRegistered: (book: BookDetail) => void;
 }) {
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 「章を追加」した章。タイトル欄にフォーカスする */
+  const [added, setAdded] = useState<number | null>(null);
   const [menuFor, setMenuFor] = useState<number | null>(null);
   const [split, setSplit] = useState<{ key: number; page: string } | null>(
     null,
@@ -67,7 +73,7 @@ export function BookSheet({
 
   const register = async () => {
     if (blocked) return;
-    setSaving(true);
+    onSaving(true);
     setError(null);
     try {
       onRegistered(
@@ -82,7 +88,8 @@ export function BookSheet({
           ? "登録できませんでした。入力内容を確かめてください。"
           : "登録できませんでした。入力内容は残っています。",
       );
-      setSaving(false);
+    } finally {
+      onSaving(false);
     }
   };
 
@@ -102,21 +109,25 @@ export function BookSheet({
         {label}
         {opts.required && <span className={own.required}>必須</span>}
       </label>
-      <input
-        id={`book-${key}`}
-        className={`${own.input} ${opts.numeric ? own.num : ""}`}
-        value={draft[key]}
-        inputMode={opts.numeric ? "numeric" : "text"}
-        autoComplete="off"
-        placeholder={opts.placeholder}
-        aria-invalid={opts.bad || undefined}
-        onChange={(e) =>
-          onDraft({
-            ...draft,
-            [key]: opts.numeric ? digits(e.target.value) : e.target.value,
-          })
-        }
-      />
+      {opts.numeric ? (
+        <NumberInput
+          id={`book-${key}`}
+          className={`${own.input} ${own.num}`}
+          value={draft[key]}
+          placeholder={opts.placeholder}
+          aria-invalid={opts.bad || undefined}
+          onValue={(v) => onDraft({ ...draft, [key]: v })}
+        />
+      ) : (
+        <input
+          id={`book-${key}`}
+          className={own.input}
+          value={draft[key]}
+          autoComplete="off"
+          placeholder={opts.placeholder}
+          onChange={(e) => onDraft({ ...draft, [key]: e.target.value })}
+        />
+      )}
       {opts.unit && <span className={own.unit}>{opts.unit}</span>}
     </div>
   );
@@ -145,6 +156,7 @@ export function BookSheet({
             className={`${own.cell} ${own.chTitle}`}
             value={c.title}
             aria-label={`${i + 1}番目の章のタイトル`}
+            autoFocus={added === c.key}
             aria-invalid={row.errorField === "title" || undefined}
             placeholder="章タイトル"
             autoComplete="off"
@@ -159,32 +171,24 @@ export function BookSheet({
           />
           <div className={own.pages}>
             <span className={own.p}>p.</span>
-            <input
+            <NumberInput
               className={`${own.cell} ${own.page}`}
               value={c.start}
-              inputMode="numeric"
-              autoComplete="off"
               placeholder="—"
               aria-label={`${name}の開始ページ`}
               aria-invalid={row.errorField === "start" || undefined}
-              onChange={(e) =>
-                onDraft(
-                  updateChapter(draft, c.key, {
-                    start: digits(e.target.value),
-                  }),
-                )
+              onValue={(v) =>
+                onDraft(updateChapter(draft, c.key, { start: v }))
               }
               onBlur={() => onDraft(sortChapters(draft))}
             />
             <span className={own.dash} aria-hidden="true">
               –
             </span>
-            <input
+            <NumberInput
               className={`${own.cell} ${own.page}`}
               value={c.endAuto ? (row.end ?? "") : c.end}
               data-auto={row.auto ? "" : undefined}
-              inputMode="numeric"
-              autoComplete="off"
               placeholder="—"
               aria-label={`${name}の終了ページ`}
               aria-invalid={row.errorField === "end" || undefined}
@@ -193,14 +197,15 @@ export function BookSheet({
                   ? i === rows.length - 1
                     ? "自動: 総ページ数"
                     : "自動: 直後の章の開始ページ − 1"
-                  : undefined
+                  : c.endAuto && row.start !== null && i < rows.length - 1
+                    ? "直後の章の開始ページが分かると自動で入ります"
+                    : undefined
               }
-              onChange={(e) => {
-                const v = digits(e.target.value);
+              onValue={(v) =>
                 onDraft(
                   updateChapter(draft, c.key, { end: v, endAuto: v === "" }),
-                );
-              }}
+                )
+              }
             />
             <span
               className={own.est}
@@ -254,7 +259,12 @@ export function BookSheet({
                     if (range && row.start !== null)
                       setSplit({
                         key: c.key,
-                        page: String(Math.ceil((range.min + range.max) / 2)),
+                        page: String(
+                          Math.max(
+                            range.min,
+                            Math.round((range.min - 1 + range.max) / 2),
+                          ),
+                        ),
                       });
                   })}
                 >
@@ -277,16 +287,12 @@ export function BookSheet({
         {splitting && (
           <div className={own.split}>
             <label htmlFor={`split-${c.key}`}>分割するページ p.</label>
-            <input
+            <NumberInput
               id={`split-${c.key}`}
               className={`${own.cell} ${own.page}`}
               value={split.page}
-              inputMode="numeric"
-              autoComplete="off"
               autoFocus
-              onChange={(e) =>
-                setSplit({ key: c.key, page: digits(e.target.value) })
-              }
+              onValue={(v) => setSplit({ key: c.key, page: v })}
               onKeyDown={(e) => {
                 if (e.key === "Enter") doSplit();
                 if (e.key === "Escape") setSplit(null);
@@ -418,7 +424,10 @@ export function BookSheet({
               <button
                 type="button"
                 className={own.add}
-                onClick={() => onDraft(addChapter(draft))}
+                onClick={() => {
+                  setAdded(draft.nextKey);
+                  onDraft(addChapter(draft));
+                }}
               >
                 {icon("M12 5v14M5 12h14", 13, 2)}
                 章を追加
@@ -488,6 +497,7 @@ export function BookSheet({
               aria-busy={saving}
               onClick={() => void register()}
             >
+              {saving && <span className={own.spinner} aria-hidden="true" />}
               {saving ? "登録中…" : `${rows.length}章を登録`}
             </button>
           </div>

@@ -114,6 +114,13 @@ test("開始ページ順に並べ、ページ不明の章は直前の章の後�
 test("章の追加は前の章の終了の次のページから", () => {
   const d = draft([ch(1, "1", { end: "20", endAuto: false })]);
   assert.equal(addChapter(d).chapters.at(-1)?.start, "21");
+  // 終了が自動(総ページ数)の章の後ろは空にする
+  const auto = addChapter(draft([ch(1, "1")]));
+  assert.equal(auto.chapters.at(-1)?.start, "");
+  assert.equal(deriveDraft(auto).rows[1].error, "");
+  // 総ページ数を超える値は入れない
+  const full = draft([ch(1, "1", { end: "100", endAuto: false })]);
+  assert.equal(addChapter(full).chapters.at(-1)?.start, "");
 });
 
 test("結合は後ろの章の終了を引き継ぎ、分割は指定ページで分ける", () => {

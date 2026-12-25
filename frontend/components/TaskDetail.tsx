@@ -224,9 +224,10 @@ export function TaskDetail({
           : null;
       const book =
         task.book_id != null
-          ? await apiFetch<{ title: string }>(`/books/${task.book_id}`).catch(
-              () => null,
-            )
+          ? // 書名だけなので、章とメモを含まない一覧から取る
+            await apiFetch<{ id: number; title: string }[]>("/books")
+              .then((bs) => bs.find((b) => b.id === task.book_id) ?? null)
+              .catch(() => null)
           : null;
       const f = splitFixed(
         task.fixed_at,
@@ -1030,7 +1031,7 @@ export function TaskDetail({
                 </div>
               )}
               {reading && (
-                <div className={styles.habitCard}>
+                <div className={`${styles.habitCard} ${styles.readingCard}`}>
                   <svg
                     width="16"
                     height="16"
@@ -1060,7 +1061,7 @@ export function TaskDetail({
                     >
                       {reading.pageStart && reading.pageEnd
                         ? `${pageRange(reading.pageStart, reading.pageEnd)}（${reading.pageEnd - reading.pageStart + 1}ページ）`
-                        : "ページ未設定"}
+                        : "ページ未設定 · 見積は空です"}
                     </span>
                   </div>
                   <button

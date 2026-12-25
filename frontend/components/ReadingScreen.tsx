@@ -75,6 +75,7 @@ export function ReadingScreen() {
   /** 登録シート。閉じる(×)までは、章のタスクを開いても入力を残す */
   const [draft, setDraft] = useState<BookDraft | null>(null);
   const [regOpen, setRegOpen] = useState(false);
+  const [registering, setRegistering] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openMemos, setOpenMemos] = useState<ReadonlySet<number>>(new Set());
@@ -196,6 +197,8 @@ export function ReadingScreen() {
       setConfirmDelete(false);
       setTaskId(null);
       setInDetail(false);
+      // 取り直しに失敗しても、削除した本は一覧に残さない
+      setBooks((bs) => bs.filter((b) => b.id !== book.id));
       const list = await fetchBooks(false);
       if (list?.length) {
         select(list[0].id);
@@ -499,6 +502,8 @@ export function ReadingScreen() {
       variant={desktop ? "panel" : "sheet"}
       draft={draft}
       projects={assignableProjects(projects, draft.projectId)}
+      saving={registering}
+      onSaving={setRegistering}
       onDraft={setDraft}
       onClose={() => {
         setRegOpen(false);

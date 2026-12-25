@@ -1017,3 +1017,7 @@
 .pageLine[data-empty] {
   color: var(--ink3);
 }
+
+.habitCard.readingCard {
+  margin-top: 10px;
+}
