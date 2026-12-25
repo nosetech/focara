@@ -12,6 +12,10 @@ export interface AssignTask {
   run_order: number | null;
   fixed_at: string | null;
   habit_id: number | null;
+  /** 読書の章の子タスクなら本の id と読むページ範囲 */
+  book_id: number | null;
+  page_start: number | null;
+  page_end: number | null;
   /** 曜日種別。null は未分類 */
   day_type: DayType | null;
 }

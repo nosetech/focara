@@ -15,6 +15,10 @@ export interface CalendarTask {
   fixed_at: string | null;
   fixed_end_at: string | null;
   habit_id: number | null;
+  /** 読書の章の子タスクなら本の id と読むページ範囲 */
+  book_id: number | null;
+  page_start: number | null;
+  page_end: number | null;
 }
 
 /** 基準日を含む週(月〜日)の日付。 */

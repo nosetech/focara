@@ -57,6 +57,10 @@ interface TaskData {
   wait_condition: string | null;
   habit_id: number | null;
   occurrence_date: string | null;
+  /** 読書の章の子タスクなら本の id と読むページ範囲 */
+  book_id: number | null;
+  page_start: number | null;
+  page_end: number | null;
   day_type: DayType | null;
   /** 登録元(user: 人 / ai: MCP 経由の AI)。AI 登録の確認フロー用で、現状の画面では使わない */
   source?: "user" | "ai";

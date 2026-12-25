@@ -11,6 +11,7 @@ from focara.ai.jobs import JobRunner
 from focara.api.ai_jobs import router as ai_jobs_router
 from focara.api.ai_registrations import router as ai_registrations_router
 from focara.api.ai_suggestions import router as ai_suggestions_router
+from focara.api.books import router as books_router
 from focara.api.config import router as config_router
 from focara.api.deps import get_ai_provider, get_config, get_engine
 from focara.api.habits import router as habits_router
@@ -108,6 +109,7 @@ app.include_router(ai_jobs_router)
 app.include_router(ai_suggestions_router)
 app.include_router(ai_registrations_router)
 app.include_router(holidays_router)
+app.include_router(books_router)
 
 
 @app.get("/api/health")

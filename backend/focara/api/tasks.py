@@ -80,6 +80,10 @@ class TaskOut(TaskFields):
     project_order: int | None = None
     habit_id: int | None = None
     occurrence_date: date | None = None
+    # 読書の章の子タスクなら、本の id と読むページ範囲
+    book_id: int | None = None
+    page_start: int | None = None
+    page_end: int | None = None
     source: Source = "user"
     ai_reviewed_at: datetime | None = None
     created_at: datetime

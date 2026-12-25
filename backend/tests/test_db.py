@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -5,7 +6,7 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
@@ -326,4 +327,84 @@ def test_migration_0019_adds_due_date_as_null(tmp_path):
         cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
         assert "due_date" not in cols
         assert c.execute(text("SELECT COUNT(*) FROM task_properties")).scalar() == 1
+    engine.dispose()
+
+
+def test_migration_0020_adds_books_without_losing_data(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0019")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, source, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', 'user', '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+        c.execute(
+            text(
+                "INSERT INTO task_logs (task_id, task_title, action, created_at)"
+                " VALUES (1, 'a', 'postponed', '2026-10-01 00:00:00')"
+            )
+        )
+
+    def schema() -> str:
+        with engine.connect() as c:
+            return c.execute(text("SELECT sql FROM sqlite_master WHERE name = 'tasks'")).scalar()
+
+    def assert_kept():
+        with engine.connect() as c:
+            assert c.execute(text("SELECT task_id FROM task_properties")).scalars().all() == [1]
+            assert c.execute(text("SELECT task_id FROM task_logs")).scalars().all() == [1]
+
+    checks = re.findall(r"CONSTRAINT (ck_tasks_\w+)", schema())
+    upgrade_db(engine)
+    assert_kept()
+    # 作り直しても CHECK 制約は残る
+    assert set(checks) <= set(re.findall(r"CONSTRAINT (ck_tasks_\w+)", schema()))
+    with Session(engine) as s:
+        task = s.query(Task).one()
+        assert (task.book_id, task.page_start, task.page_end) == (None, None, None)
+        assert s.query(TaskProperty).one().key == "k"
+    command.downgrade(make_alembic_config(engine), "0019")
+    with engine.connect() as c:
+        cols = [r[1] for r in c.execute(text("PRAGMA table_info(tasks)"))]
+        assert "book_id" not in cols and "chapter_order" not in cols
+    assert_kept()
+    engine.dispose()
+
+
+def test_migration_0020_can_be_retried_after_failure(tmp_path):
+    engine = create_db_engine(tmp_path / "m.db")
+    upgrade_db(engine, "0019")
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO tasks (id, title, status, source, due_date, created_at, updated_at)"
+                " VALUES (1, 'a', 'next', 'user', '2026-10-02',"
+                " '2026-10-01 00:00:00', '2026-10-01 00:00:00')"
+            )
+        )
+        c.execute(text("INSERT INTO task_properties (task_id, key) VALUES (1, 'k')"))
+
+    def snapshot():
+        with engine.connect() as c:
+            schema = c.execute(text("SELECT name, sql FROM sqlite_master ORDER BY name")).all()
+            rows = c.execute(text("SELECT * FROM tasks")).all()
+            props = c.execute(text("SELECT * FROM task_properties")).all()
+            return schema, rows, props
+
+    def fail(conn, cursor, statement, *args):
+        if statement.startswith("CREATE INDEX ix_tasks_book_id"):
+            raise RuntimeError("boom")
+
+    before = snapshot()
+    event.listen(engine, "before_cursor_execute", fail)
+    with pytest.raises(RuntimeError):
+        upgrade_db(engine)
+    event.remove(engine, "before_cursor_execute", fail)
+    assert snapshot() == before
+    upgrade_db(engine)
+    with Session(engine) as s:
+        assert s.query(Task).one().due_date == "2026-10-02"
     engine.dispose()
