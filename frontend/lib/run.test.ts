@@ -36,6 +36,9 @@ const t = (id: number, status: string, est: number | null): RunTask => ({
   run_order: null,
   fixed_end_at: null,
   habit_id: null,
+  book_id: null,
+  page_start: null,
+  page_end: null,
 });
 
 test("buildRunView splits done from queue and sums remaining", () => {

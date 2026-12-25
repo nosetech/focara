@@ -1,0 +1,231 @@
+"""読書の本(親)と章ごとの子タスクの API。子は通常のタスクとして扱う。"""
+
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from sqlalchemy import case, delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from focara.api.deps import SessionDep
+from focara.api.tasks import TaskOut, ensure_project_open
+from focara.db.models import Book, Task, TaskLog
+
+router = APIRouter(prefix="/api/books", tags=["books"])
+
+DEFAULT_MINUTES_PER_PAGE = 2
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# SQLite の整数を超える値や、見積があふれる値を拒否する
+Page = Annotated[int, Field(ge=1, le=100_000)]
+MinutesPerPage = Annotated[int, Field(ge=1, le=60)]
+
+
+class ChapterIn(BaseModel):
+    title: Title
+    page_start: Page | None = None
+    page_end: Page | None = None
+
+    @model_validator(mode="after")
+    def _check_range(self) -> "ChapterIn":
+        start, end = self.page_start, self.page_end
+        if start is not None and end is not None and end < start:
+            raise ValueError("終了ページは開始ページ以降にしてください")
+        return self
+
+
+class BookFields(BaseModel):
+    author: str | None = None
+    total_pages: Page | None = None
+    # null(空欄)は既定の 2 分
+    minutes_per_page: MinutesPerPage | None = None
+    project_id: int | None = None
+
+
+class BookCreate(BookFields):
+    title: Title
+    # 並び順がそのまま章の順番になる
+    chapters: list[ChapterIn] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _check_pages(self) -> "BookCreate":
+        # 直前までの章の、分かっている最後のページ(境界の同じページは次の章の開始にできる)
+        last = 0
+        for number, chapter in enumerate(self.chapters, 1):
+            if chapter.page_start is not None and chapter.page_start < last:
+                raise ValueError(f"{number} 番目の章の開始ページが、前の章と重なっています")
+            for page in (chapter.page_start, chapter.page_end):
+                if page is None:
+                    continue
+                if self.total_pages is not None and page > self.total_pages:
+                    raise ValueError(f"{number} 番目の章が総ページ数を超えています")
+                last = max(last, page)
+        return self
+
+
+class BookUpdate(BookFields):
+    """部分更新。本の項目だけを変え、登録済みの子タスクには反映しない。"""
+
+    title: Title | None = None
+
+
+class BookOut(BookFields):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    minutes_per_page: int
+    summary: str | None = None
+    summary_generated_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+    # 進捗。章数は残っている子タスクの数、ページ数は完了した章のページ数の合計
+    total_chapters: int = 0
+    done_chapters: int = 0
+    done_pages: int = 0
+
+
+class BookTaskOut(TaskOut):
+    chapter_order: int | None = None
+
+
+class BookDetail(BookOut):
+    tasks: list[BookTaskOut] = []
+
+
+def _progress(session: Session, book_id: int | None = None) -> dict[int, dict[str, int]]:
+    done = Task.status == "done"
+    # ページ数が分からない章は NULL になり、合計に含まれない
+    pages = Task.page_end - Task.page_start + 1
+    stmt = (
+        select(
+            Task.book_id,
+            func.count().label("total_chapters"),
+            func.sum(case((done, 1), else_=0)).label("done_chapters"),
+            func.coalesce(func.sum(case((done, pages))), 0).label("done_pages"),
+        )
+        .where(Task.book_id.is_not(None))
+        .group_by(Task.book_id)
+    )
+    if book_id is not None:
+        stmt = stmt.where(Task.book_id == book_id)
+    return {
+        row.book_id: {
+            "total_chapters": row.total_chapters,
+            "done_chapters": row.done_chapters,
+            "done_pages": row.done_pages,
+        }
+        for row in session.execute(stmt)
+    }
+
+
+def _to_out(book: Book, progress: dict[int, dict[str, int]]) -> BookOut:
+    columns = {c.key: getattr(book, c.key) for c in Book.__table__.columns}
+    return BookOut(**columns, **progress.get(book.id, {}))
+
+
+def _to_detail(session: Session, book: Book) -> BookDetail:
+    tasks = session.scalars(
+        select(Task).where(Task.book_id == book.id).order_by(Task.chapter_order, Task.id)
+    )
+    out = _to_out(book, _progress(session, book.id))
+    return BookDetail(**out.model_dump(), tasks=[BookTaskOut.model_validate(t) for t in tasks])
+
+
+def _get_or_404(session: Session, book_id: int) -> Book:
+    book = session.get(Book, book_id)
+    if book is None:
+        raise HTTPException(404, "本が見つかりません")
+    return book
+
+
+def _commit(session: Session) -> None:
+    try:
+        session.commit()
+    except IntegrityError as e:
+        session.rollback()
+        raise HTTPException(422, f"不正な値です(プロジェクト): {e.orig}") from e
+
+
+def _estimate(chapter: ChapterIn, minutes_per_page: int) -> int | None:
+    """ページ数 × 1ページあたりの分数。ページ数が分からない章は空にする。"""
+    if chapter.page_start is None or chapter.page_end is None:
+        return None
+    return (chapter.page_end - chapter.page_start + 1) * minutes_per_page
+
+
+@router.get("", response_model=list[BookOut])
+def list_books(session: SessionDep) -> list[BookOut]:
+    progress = _progress(session)
+    return [_to_out(b, progress) for b in session.scalars(select(Book).order_by(Book.id))]
+
+
+@router.get("/{book_id}", response_model=BookDetail)
+def get_book(book_id: int, session: SessionDep) -> BookDetail:
+    return _to_detail(session, _get_or_404(session, book_id))
+
+
+@router.post("", response_model=BookDetail, status_code=201)
+def create_book(body: BookCreate, session: SessionDep) -> BookDetail:
+    """本と章ごとの子タスクを1トランザクションで登録する。"""
+    ensure_project_open(session, body.project_id)
+    values = body.model_dump(exclude={"chapters"})
+    values["minutes_per_page"] = body.minutes_per_page or DEFAULT_MINUTES_PER_PAGE
+    book = Book(**values)
+    book.tasks = [
+        Task(
+            title=f"{book.title}: {chapter.title}",
+            status="next",
+            source="user",
+            project_id=body.project_id,
+            estimate_minutes=_estimate(chapter, book.minutes_per_page),
+            page_start=chapter.page_start,
+            page_end=chapter.page_end,
+            chapter_order=order,
+        )
+        for order, chapter in enumerate(body.chapters)
+    ]
+    session.add(book)
+    _commit(session)
+    return _to_detail(session, book)
+
+
+@router.patch("/{book_id}", response_model=BookDetail)
+def update_book(book_id: int, body: BookUpdate, session: SessionDep) -> BookDetail:
+    book = _get_or_404(session, book_id)
+    values = body.model_dump(exclude_unset=True)
+    if "title" in values and values["title"] is None:
+        raise HTTPException(422, "title は null にできません")
+    if "minutes_per_page" in values:
+        values["minutes_per_page"] = values["minutes_per_page"] or DEFAULT_MINUTES_PER_PAGE
+    if "project_id" in values and values["project_id"] != book.project_id:
+        ensure_project_open(session, values["project_id"])
+    for key, value in values.items():
+        setattr(book, key, value)
+    _commit(session)
+    return _to_detail(session, book)
+
+
+@router.delete("/{book_id}", status_code=204)
+def delete_book(book_id: int, session: SessionDep) -> Response:
+    """削除: 完了していない子は予定日にかかわらず削除し、完了済みは book_id=NULL で残す。"""
+    book = _get_or_404(session, book_id)
+    open_tasks = session.scalars(
+        select(Task).where(Task.book_id == book.id, Task.status != "done")
+    ).all()
+    # 削除する子の後回しの記録は、タスクの削除と同じく一緒に消す
+    session.execute(
+        delete(TaskLog).where(
+            TaskLog.task_id.in_([t.id for t in open_tasks]), TaskLog.habit_id.is_(None)
+        )
+    )
+    for task in open_tasks:
+        session.delete(task)
+    session.flush()
+    # 残る子の book_id は外部キー(ON DELETE SET NULL)で外れる
+    session.expire(book, ["tasks"])
+    session.delete(book)
+    session.commit()
+    return Response(status_code=204)

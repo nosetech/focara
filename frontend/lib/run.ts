@@ -17,6 +17,10 @@ export interface RunTask {
   fixed_end_at: string | null;
   /** 習慣(親)から生成された子タスクなら親の id */
   habit_id: number | null;
+  /** 読書の章の子タスクなら本の id と読むページ範囲 */
+  book_id: number | null;
+  page_start: number | null;
+  page_end: number | null;
 }
 
 export const SLOTS: { key: TimeSlot; label: string }[] = [

@@ -24,6 +24,9 @@ const t = (id: number, o: Partial<AssignTask> = {}): AssignTask => ({
   run_order: null,
   fixed_at: null,
   habit_id: null,
+  book_id: null,
+  page_start: null,
+  page_end: null,
   day_type: null,
   ...o,
 });

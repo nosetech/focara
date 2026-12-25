@@ -222,6 +222,35 @@ class HabitProperty(Base):
     habit: Mapped[Habit] = relationship(back_populates="properties")
 
 
+class Book(Base):
+    """読書の本(親)。章ごとの子は通常のタスクとして tasks に持つ。"""
+
+    __tablename__ = "books"
+    __table_args__ = (
+        CheckConstraint("minutes_per_page BETWEEN 1 AND 60", name="minutes_per_page"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    author: Mapped[str | None] = mapped_column(String)
+    total_pages: Mapped[int | None] = mapped_column(Integer)
+    minutes_per_page: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=2, server_default="2"
+    )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
+    # 章のメモをまとめた要約(Markdown)と生成日時(UTC)
+    summary: Mapped[str | None] = mapped_column(Text)
+    summary_generated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=_now, onupdate=_now, nullable=False
+    )
+
+    tasks: Mapped[list["Task"]] = relationship(back_populates="book", passive_deletes=True)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -271,6 +300,13 @@ class Task(Base):
     # 習慣(親)から生成された子タスクの場合の親と、その実施日(YYYY-MM-DD)
     habit_id: Mapped[int | None] = mapped_column(ForeignKey("habits.id", ondelete="SET NULL"))
     occurrence_date: Mapped[str | None] = mapped_column(String(10))
+    # 読書の章の子タスクの場合の本と、読むページ範囲・章の並び順
+    book_id: Mapped[int | None] = mapped_column(
+        ForeignKey("books.id", ondelete="SET NULL"), index=True
+    )
+    page_start: Mapped[int | None] = mapped_column(Integer)
+    page_end: Mapped[int | None] = mapped_column(Integer)
+    chapter_order: Mapped[int | None] = mapped_column(Integer)
     memo: Mapped[str | None] = mapped_column(Text)
     # 曜日種別: weekday(平日)/ holiday(休日)/ NULL(未分類)。3枠割り当ての候補の絞り込みに使う
     day_type: Mapped[str | None] = mapped_column(String)
@@ -286,6 +322,7 @@ class Task(Base):
     )
 
     project: Mapped[Project | None] = relationship(back_populates="tasks")
+    book: Mapped[Book | None] = relationship(back_populates="tasks")
     properties: Mapped[list["TaskProperty"]] = relationship(
         back_populates="task", cascade="all, delete-orphan"
     )
