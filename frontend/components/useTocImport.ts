@@ -4,16 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, uploadTocImage } from "@/lib/api";
 import { POLL_MS, queueAhead, type JobStatus } from "@/lib/aiSuggest";
 import {
+  emptyQuery,
   imageError,
+  jobQuery,
   photoState,
+  searchState,
   type TocJob,
+  type TocQuery,
   type TocResult,
 } from "@/lib/tocImport";
 
 /** 直近の取り込みのジョブ id(シートを開き直す・再読み込みしても状態と結果を出す) */
 const STORAGE_KEY = "focara.tocImportJob";
+/** そのジョブの作り方(状態を取得する前から、開くタブを決める) */
+const SOURCE_KEY = "focara.tocImportSource";
 
-export type BookMethod = "manual" | "photo";
+export type BookMethod = "manual" | "photo" | "search";
+type JobSource = Exclude<BookMethod, "manual">;
 
 export interface TocImage {
   id: number;
@@ -31,10 +38,23 @@ function readJobId(): number | null {
   }
 }
 
-function writeJobId(id: number | null) {
+function readSource(): JobSource {
   try {
-    if (id === null) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, String(id));
+    return localStorage.getItem(SOURCE_KEY) === "search" ? "search" : "photo";
+  } catch {
+    return "photo";
+  }
+}
+
+function writeJob(id: number | null, source: JobSource = "photo") {
+  try {
+    if (id === null) {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(SOURCE_KEY);
+    } else {
+      localStorage.setItem(STORAGE_KEY, String(id));
+      localStorage.setItem(SOURCE_KEY, source);
+    }
   } catch {
     // 保存できなくても、この画面の中では使える
   }
@@ -43,20 +63,23 @@ function writeJobId(id: number | null) {
 const active = (s: JobStatus) => s === "pending" || s === "running";
 
 /**
- * 本の登録シートの「目次の写真」の状態(写真の選択・送信・ジョブのポーリング)。
+ * 本の登録シートの「目次の写真」「ネット検索」の状態(入力・送信・ジョブのポーリング)。
  * シートを閉じても続くように、読書画面が持つ。onResult は、シートが開いている間に
- * 読み取りの結果が出たら(開き直したときも)1回呼ぶ。
+ * 結果が出たら(開き直したときも)1回呼ぶ。query は検索のときだけ渡す。
  */
 export function useTocImport({
   open,
   onResult,
 }: {
   open: boolean;
-  onResult: (result: TocResult) => void;
+  onResult: (result: TocResult, query: TocQuery | null) => void;
 }) {
   const [method, setMethod] = useState<BookMethod>("manual");
   const [images, setImages] = useState<TocImage[]>([]);
+  const [query, setQuery] = useState<TocQuery>(emptyQuery);
   const [jobId, setJobId] = useState<number | null>(null);
+  /** 直近のジョブ(または送信中)の作り方 */
+  const [source, setSource] = useState<JobSource>("photo");
   const [job, setJob] = useState<TocJob | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -70,7 +93,7 @@ export function useTocImport({
   });
 
   const forget = useCallback(() => {
-    writeJobId(null);
+    writeJob(null);
     setJobId(null);
     setJob(null);
     setConnLost(false);
@@ -81,7 +104,8 @@ export function useTocImport({
     if (id === null) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setJobId(id);
-    setMethod("photo");
+    setSource(readSource());
+    setMethod(readSource());
   }, []);
 
   // 終わるまでポーリングする(SSEは使わない)
@@ -108,6 +132,9 @@ export function useTocImport({
         }
         setConnLost(false);
         setJob(j);
+        // 再読み込みで入力が消えていたら、ジョブの検索条件を戻す
+        const searched = jobQuery(j);
+        if (searched) setQuery((q) => (q.title ? q : searched));
         if (!active(j.status)) return;
       } catch (e) {
         if (stop) return;
@@ -130,7 +157,7 @@ export function useTocImport({
     if (!open || job?.status !== "succeeded" || !job.result) return;
     if (applied.current === job.id) return;
     applied.current = job.id;
-    resultRef.current(job.result);
+    resultRef.current(job.result, jobQuery(job));
   }, [open, job]);
 
   const addFiles = useCallback((files: File[]) => {
@@ -160,15 +187,30 @@ export function useTocImport({
     });
   }, []);
 
-  const { blocked, reason } = photoState(
+  const succeeded = job?.status === "succeeded";
+  const photo = photoState(
     images.map((i) => i.error),
-    job?.status === "succeeded",
+    succeeded && source === "photo",
   );
+  const search = searchState(query.title, succeeded && source === "search");
   const busy = sending || (jobId !== null && (!job || active(job.status)));
+
+  /** 登録できたジョブを追い始める */
+  const follow = useCallback((id: number, from: JobSource) => {
+    writeJob(id, from);
+    setQueue(0);
+    setConnLost(false);
+    setJob(null);
+    setSource(from);
+    setJobId(id);
+    // 送信中にシートを閉じていても、開き直したら状態が見えるようにする
+    setMethod(from);
+  }, []);
 
   /** 写真を順に送って、読み取りを始める */
   const start = useCallback(async () => {
-    if (blocked || busy) return;
+    if (photo.blocked || busy) return;
+    setSource("photo");
     setSending(true);
     setSendError(null);
     // 前の結果は、新しいジョブを登録できるまで残す(送信に失敗したら元の表示に戻す)
@@ -180,13 +222,7 @@ export function useTocImport({
         `/ai/toc-imports/${importId}`,
         { method: "POST" },
       );
-      writeJobId(res.job_id);
-      setQueue(0);
-      setConnLost(false);
-      setJob(null);
-      setJobId(res.job_id);
-      // 送信中にシートを閉じていても、開き直したら状態が見えるようにする
-      setMethod("photo");
+      follow(res.job_id, "photo");
     } catch {
       setSendError(
         "写真を送れませんでした。通信状態を確認して、もう一度お試しください",
@@ -198,7 +234,32 @@ export function useTocImport({
     } finally {
       setSending(false);
     }
-  }, [blocked, busy, images]);
+  }, [photo.blocked, busy, images, follow]);
+
+  /** ネットで調べる */
+  const startSearch = useCallback(async () => {
+    if (search.blocked || busy) return;
+    setSource("search");
+    setSending(true);
+    setSendError(null);
+    try {
+      const res = await apiFetch<{ job_id: number }>("/ai/toc-imports/search", {
+        method: "POST",
+        body: {
+          title: query.title.trim(),
+          author: query.author.trim() || null,
+          isbn: query.isbn.trim() || null,
+        },
+      });
+      follow(res.job_id, "search");
+    } catch {
+      setSendError(
+        "調べ始められませんでした。通信状態を確認して、もう一度お試しください",
+      );
+    } finally {
+      setSending(false);
+    }
+  }, [search.blocked, busy, query, follow]);
 
   const cancel = useCallback(async () => {
     if (jobId === null) return;
@@ -212,9 +273,10 @@ export function useTocImport({
 
   /** 再実行。再読み込みなどで写真が手元に無ければ、選び直しに戻る */
   const retry = useCallback(async () => {
+    const blocked = source === "search" ? search.blocked : photo.blocked;
     if (blocked) forget();
-    else await start();
-  }, [blocked, forget, start]);
+    else await (source === "search" ? startSearch() : start());
+  }, [source, search.blocked, photo.blocked, forget, start, startSearch]);
 
   const toManual = useCallback(() => {
     forget();
@@ -225,10 +287,12 @@ export function useTocImport({
   const close = useCallback(() => {
     applied.current = null;
     setSendError(null);
-    if (!sending && readJobId() === null) {
+    if (sending) return;
+    if (readJobId() === null) {
       setMethod("manual");
       clearImages();
-    } else setMethod("photo");
+      setQuery(emptyQuery());
+    } else setMethod(readSource());
   }, [sending, clearImages]);
 
   /** 登録できた。次の登録は最初から */
@@ -236,9 +300,13 @@ export function useTocImport({
     applied.current = null;
     forget();
     clearImages();
+    setQuery(emptyQuery());
     setSendError(null);
     setMethod("manual");
   }, [forget, clearImages]);
+
+  // 直近のジョブの状態は、同じ作り方のタブにだけ出す
+  const mine = method === source;
 
   return {
     method,
@@ -246,20 +314,25 @@ export function useTocImport({
     images,
     addFiles,
     removeImage,
-    job,
+    query,
+    setQuery,
+    job: mine ? job : null,
     busy,
-    /** 表示する状態。sending は写真の送信中 */
-    phase: sending
-      ? ("sending" as const)
-      : jobId === null
-        ? null
-        : (job?.status ?? ("loading" as const)),
+    /** 表示する状態。sending は写真や検索条件の送信中 */
+    phase: !mine
+      ? null
+      : sending
+        ? ("sending" as const)
+        : jobId === null
+          ? null
+          : (job?.status ?? ("loading" as const)),
     queue,
     connLost,
-    blocked,
-    reason,
-    sendError,
+    photo,
+    search,
+    sendError: mine ? sendError : null,
     start,
+    startSearch,
     cancel,
     retry,
     toManual,

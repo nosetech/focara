@@ -21,7 +21,7 @@ import {
   type BookDraft,
   type BookTask,
 } from "@/lib/reading";
-import { applyTocResult } from "@/lib/tocImport";
+import { applySearchResult, applyTocResult } from "@/lib/tocImport";
 import { BookSheet } from "./BookSheet";
 import { useTocImport } from "./useTocImport";
 import { MarkdownView } from "./MarkdownView";
@@ -80,7 +80,14 @@ export function ReadingScreen() {
   const [registering, setRegistering] = useState(false);
   const toc = useTocImport({
     open: regOpen && draft !== null,
-    onResult: (result) => setDraft((d) => (d ? applyTocResult(d, result) : d)),
+    onResult: (result, query) =>
+      setDraft((d) =>
+        d
+          ? query
+            ? applySearchResult(d, result, query)
+            : applyTocResult(d, result)
+          : d,
+      ),
   });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);

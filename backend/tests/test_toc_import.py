@@ -31,7 +31,8 @@ class FakeProvider(AIProvider):
 
     def run(self, request):
         self.requests.append(request)
-        self.seen = sorted(p.name for p in request.cwd.iterdir())
+        if request.cwd is not None:
+            self.seen = sorted(p.name for p in request.cwd.iterdir())
         if self.error:
             raise self.error
         return AIResult(text=self.text, session_id="s")
@@ -226,3 +227,68 @@ def test_redact_binary_removes_image_data():
     redacted = redact_binary(line + "\n")
     assert "AAAA" not in redacted and "BBBB" not in redacted
     assert redacted.endswith("\n")
+
+
+SEARCH_OUTPUT = {
+    **OUTPUT,
+    "total_pages": 196,
+    "sources": [
+        "https://example.com/book",
+        "https://example.com/book",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "https://exa mple.com/",
+        "http://[",
+        1,
+        "http://example.org/toc",
+    ],
+}
+
+
+def _search(client, **body) -> int:
+    res = client.post("/api/ai/toc-imports/search", json={"title": "本", **body})
+    assert res.status_code == 202, res.text
+    return res.json()["job_id"]
+
+
+def test_search_allows_only_web_tools_and_returns_sources(client, engine, config):
+    job_id = _search(client, title="  統計の本  ", author="高橋", isbn="")
+    provider = FakeProvider(text=json.dumps(SEARCH_OUTPUT))
+    _run(engine, provider)
+
+    [request] = provider.requests
+    assert request.tools == ("WebSearch", "WebFetch")
+    assert request.allowed_tools == ("WebSearch", "WebFetch")
+    assert request.isolated
+    assert request.cwd is None
+    assert '{"title": "統計の本", "author": "高橋"}' in request.prompt
+    job = _job(client, job_id)
+    assert job["status"] == "succeeded", job["error"]
+    assert job["params"] == {"query": {"title": "統計の本", "author": "高橋", "isbn": None}}
+    assert job["result"]["total_pages"] == 196
+    assert job["result"]["sources"] == ["https://example.com/book", "http://example.org/toc"]
+    with Session(engine) as session:
+        assert session.query(Book).count() == 0
+
+
+def test_search_without_chapters_fails(client, engine):
+    job_id = _search(client)
+    provider = FakeProvider(text='{"chapters": []}')
+    _run(engine, provider)
+    job = _job(client, job_id)
+    assert job["status"] == "failed"
+    assert job["error"].startswith("TocNotFoundError")
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"title": "   "}, {"title": "x" * 201}, {"title": "本", "isbn": "1" * 33}]
+)
+def test_search_rejects_invalid_query(client, body):
+    assert client.post("/api/ai/toc-imports/search", json=body).status_code == 422
+
+
+def test_pending_search_can_be_cancelled_and_survives_purge(client, engine, config):
+    job_id = _search(client)
+    with Session(engine) as session:
+        toc_import.purge_orphans(session, toc_import.images_root(config))
+    assert client.post(f"/api/ai/jobs/{job_id}/cancel").status_code == 200

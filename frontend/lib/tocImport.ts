@@ -1,4 +1,4 @@
-/** 目次の写真の読み取り。デザインは project/feature/issue-248-book-sheet.dc.html。 */
+/** 目次の写真の読み取りとネット検索。デザインは project/feature/issue-248-book-sheet.dc.html。 */
 import type { JobStatus } from "./aiSuggest";
 import { newChapter, type BookDraft } from "./reading.ts";
 
@@ -13,8 +13,29 @@ export interface TocResult {
   warnings: string[];
 }
 
+/** ネット検索の入力。 */
+export interface TocQuery {
+  title: string;
+  author: string;
+  isbn: string;
+}
+
+export const emptyQuery = (): TocQuery => ({
+  title: "",
+  author: "",
+  isbn: "",
+});
+
 export interface TocJob {
   id: number;
+  /** ネット検索のジョブは query を持つ */
+  params?: {
+    query?: {
+      title: string;
+      author: string | null;
+      isbn: string | null;
+    };
+  } | null;
   status: JobStatus;
   result: TocResult | null;
   error: string | null;
@@ -60,6 +81,43 @@ export function photoState(
   };
 }
 
+/** ジョブが検索したときの入力(写真の読み取りなら null)。 */
+export function jobQuery(job: TocJob | null): TocQuery | null {
+  const q = job?.params?.query;
+  return q
+    ? { title: q.title, author: q.author ?? "", isbn: q.isbn ?? "" }
+    : null;
+}
+
+/** 「調べる」の下の補足と、押せるかどうか。 */
+export function searchState(
+  title: string,
+  hasResult: boolean,
+): { blocked: boolean; reason: string } {
+  if (!title.trim())
+    return { blocked: true, reason: "書名を入力すると調べられます" };
+  return {
+    blocked: false,
+    reason: hasResult
+      ? "調べ済み · もう一度調べると下の内容は置き換わります"
+      : "",
+  };
+}
+
+/**
+ * 検索の結果を入力欄に入れる。AI は書名・著者を返さないので、検索に使った値を入れる。
+ * 別の本を調べ直したときは、前の本の著者を残さない。
+ */
+export function applySearchResult(
+  draft: BookDraft,
+  result: TocResult,
+  query: TocQuery,
+): BookDraft {
+  const author =
+    query.author || (draft.title === query.title ? draft.author : "");
+  return { ...applyTocResult(draft, result), title: query.title, author };
+}
+
 /** 読み取った案を入力欄に入れる。書名・著者などの入力は残し、章は置き換える。 */
 export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
   let key = draft.nextKey;
@@ -81,7 +139,10 @@ export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
 }
 
 /** ジョブの error(例外名: メッセージ)から、失敗の表示を決める。 */
-export function failText(error: string | null): {
+export function failText(
+  error: string | null,
+  search = false,
+): {
   title: string;
   text: string;
 } {
@@ -94,12 +155,16 @@ export function failText(error: string | null): {
   if (e.startsWith("AITimeoutError"))
     return {
       title: "時間内に終わりませんでした",
-      text: "混み合っているか、写真が多すぎた可能性があります。もう一度実行するか、手入力で登録してください。",
+      text: search
+        ? "混み合っているか、調べるのに時間がかかりすぎた可能性があります。もう一度調べるか、手入力で登録してください。"
+        : "混み合っているか、写真が多すぎた可能性があります。もう一度実行するか、手入力で登録してください。",
     };
   if (e.startsWith("TocNotFoundError"))
     return {
       title: "目次が見つかりませんでした",
-      text: "写真に目次のページが写っているか確認してください。ページの一部だけでも読み取れることがあります。",
+      text: search
+        ? "この書名では目次を見つけられませんでした。著者やISBNを足して調べ直すか、手入力で登録してください。"
+        : "写真に目次のページが写っているか確認してください。ページの一部だけでも読み取れることがあります。",
     };
   return {
     title: "うまく処理できませんでした",

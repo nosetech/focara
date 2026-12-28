@@ -1,4 +1,4 @@
-/* 値は issue-248-book-sheet.dc.html の「目次の写真」に合わせる */
+/* 値は issue-248-book-sheet.dc.html の「目次の写真」「ネット検索」に合わせる */
 
 .photo {
   margin-top: 14px;
@@ -187,6 +187,54 @@
 .run:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.query {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.query label {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.query label span {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.query label span[data-required] {
+  color: var(--ink2);
+}
+
+.query input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.query input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.query input[data-mono] {
+  font-family: var(--font-mono), monospace;
+}
+
+/* 値はデスクトップ(右パネル)のもの */
+:global([data-variant="panel"]) .query input {
+  height: 38px;
+  font-size: 14px;
 }
 
 .queued,
