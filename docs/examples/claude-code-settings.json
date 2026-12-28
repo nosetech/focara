@@ -1,0 +1,23 @@
+{
+  "$comment": "自分用（初期案）: 読み取りは許可、書き込みは確認、cancelled遷移は禁止。Claude Code 2.1.352以降のパラメータ単位ルール（deny/askのみ）を使用。",
+  "permissions": {
+    "allow": [
+      "mcp__focara__ping",
+      "mcp__focara__list_projects",
+      "mcp__focara__search_tasks",
+      "mcp__focara__get_task",
+      "Skill(focara:focara-capture)",
+      "Skill(focara:focara-review)",
+      "Skill(focara:focara-plan)"
+    ],
+    "ask": [
+      "mcp__focara__create_task",
+      "mcp__focara__create_tasks",
+      "mcp__focara__update_task",
+      "mcp__focara__transition_task"
+    ],
+    "deny": [
+      "mcp__focara__transition_task(status:cancelled)"
+    ]
+  }
+}

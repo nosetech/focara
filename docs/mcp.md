@@ -10,6 +10,7 @@ AI(Claude Desktop / Claude Code / Codex など MCP クライアント)から foc
   - `api_client.py`: focara API を呼ぶ HTTP クライアント(`httpx`)。API のエラー(4xx/5xx)・接続失敗・タイムアウトは `FocaraApiError`(MCP の `ToolError`)にし、AI が読んで直せるメッセージ(HTTP ステータス・メソッド・パス、検証エラーの項目ごとの内容、対処方法)で返します。
   - `server.py`: ツールを登録したサーバーを組み立てます。
   - `http.py` / `auth.py`: HTTP 起動(bind 先の解決、Host/Origin 検証、Bearer 認証ミドルウェア)。
+  - `skill_catalog.py` / `skills/`: Skills over MCP(SEP-2640)で配信するスキル本体(`skills/<name>/SKILL.md`)と、その manifest 生成・配信(下記「スキル(Skills over MCP)」参照)。
   - `tools/`: ツール。用途ごとにモジュールを分け、各モジュールの `register(server, api)` を `tools/__init__.py` の `TOOL_MODULES` に追加します。入力は型注釈、出力は pydantic モデルの戻り値型で宣言し、MCP の入出力スキーマにします。
 - Googleカレンダーなど外部データの読み取りは AI 側のコネクタで行います。focara にはカレンダー同期や OAuth を作りません。
 - stdio に認証は設けません(ローカルのサブプロセスのため)。HTTP は Bearer トークン認証が必須です。
@@ -174,3 +175,20 @@ focara 自身が `AIProvider`(`ClaudeCodeProvider`、`claude -p`)で AI を実�
 - 用途ごとに必要なツールだけを個別に列挙するのを基本とします(例: `allowed_tools=("mcp__focara__ping",)`)。focara の全ツールを許可してよい用途に限り、`mcp__focara__*`(またはサーバー名だけの `mcp__focara`)を指定します。ワイルドカードの扱いは Claude Code のバージョンで変わりうるため、使う機能の実装時に、対象のバージョンで効くことを確認してください。
 - `claude -p` は `ai.workdir` を作業ディレクトリとして起動します。MCP サーバーの登録(`--mcp-config` 等)を `AIRequest` から指定する仕組みは、MCP 経由でタスクを登録する機能を実装するときに追加します。現時点では、AI 実行基盤から MCP ツールを使う用途はありません。
 - `ClaudeCodeProvider` は子プロセスに `FOCARA_CONFIG` を渡しません。MCP サーバーは `uv run --directory <backend>` で起動し、既定の `../config/config.yaml` を読ませてください(別の設定ファイルを使う場合は MCP サーバーの設定の `env` で明示します)。
+
+
+## スキル(Skills over MCP)
+
+MCP サーバー経由 Skills(SEP-2640、`io.modelcontextprotocol/skills`)で、ツールの使い方の手順書を配信します。対応クライアント(Claude Code v2.1.353 以降など)では `/focara:<スキル名>` として使えます。自分用配信のため、`cacheScope` は `private`、`resources/directory/read`(directoryRead)は宣言しません。ファイルは manifest(SHA-256 digest・サイズ付き)に載ったものだけを `skill://<name>/SKILL.md` で配信します。
+
+| スキル | 用途 | 主に使うツール |
+| --- | --- | --- |
+| `focara-capture` | 会話・外部データからタスク候補を抽出し、重複確認のうえ登録 | `search_tasks` `list_projects` `create_task` `create_tasks` |
+| `focara-review` | 検索・詳細確認・部分更新・ステータス遷移 | `search_tasks` `get_task` `update_task` `transition_task` |
+| `focara-plan` | 今日・今週の計画立案(読み取り中心、変更は承認後のみ) | `search_tasks` `get_task` |
+
+- スキル本体は `backend/focara/mcp/skills/<name>/SKILL.md` です。frontmatter は `name` / `description` のみ書きます(MCP 経由では `allowed-tools` 等は無視されるため)。
+- 権限制御はスキル側ではなくクライアントの settings 側で行います。自分用の設定例(読み取り allow、書き込み ask、`transition_task(status:cancelled)` deny)は `docs/examples/claude-code-settings.json` にあります。`~/.claude/settings.json` へマージして使ってください。パラメータ単位ルールは Claude Code v2.1.352 以降で、deny / ask のみに使えます。
+- `claude -p`(非対話)・GitHub Actions・Agent SDK では MCP 経由スキルは使えません。focara 自身の AI 実行基盤とは別経路です。
+- スキルファイルを変更すると manifest の digest が変わり、クライアント側の承認は失効して再承認が必要になります。
+- 実装には MCP Python SDK 2.4 以降(`mcp[skills]`)が必要です。プロトコルリビジョン 2026-07-28 で配信します。

@@ -105,6 +105,7 @@ Claude Desktop の例(`~/Library/Application Support/Claude/claude_desktop_confi
 
 - 接続先の API は `config/config.yaml` の `mcp.backend_url` です。未指定なら `http://127.0.0.1:<backend.port>` を使うので、通常は設定不要です。
 - 接続できたら、クライアントから `ping` ツールを呼んで `status: ok` が返ることを確認してください。
+- Claude Code など対応クライアントでは、ツールの使い方の手順書(スキル: `focara-capture` / `focara-review` / `focara-plan`)も MCP サーバー経由で配信され、`/focara:focara-capture` のように使えます。権限の初期設定例(読み取りは許可、書き込みは確認、`cancelled` への遷移は禁止)はリポジトリの `docs/examples/claude-code-settings.json` にあります。
 - 新バージョンに更新したら、MCP クライアントの設定のパスも新しい展開先に書き換えてください。
 
 ### 別 PC から HTTP で接続する(任意)
