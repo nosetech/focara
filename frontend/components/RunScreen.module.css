@@ -299,6 +299,18 @@
   z-index: 30;
 }
 
+/* 読書メモの入力中は、完了ボタンをソフトウェアキーボードの上へ出す */
+@media (max-width: 899px) {
+  .runMain[data-keyboard] {
+    padding-bottom: calc(112px + var(--keyboard));
+  }
+
+  .runMain[data-keyboard] .actions {
+    bottom: var(--keyboard);
+    padding-bottom: 12px;
+  }
+}
+
 .complete,
 .postpone,
 .cancelBtn {
