@@ -267,8 +267,15 @@ def test_search_allows_only_web_tools_and_returns_sources(client, engine, config
     assert job["params"] == {"query": {"title": "統計の本", "author": "高橋", "isbn": None}}
     assert job["result"]["total_pages"] == 196
     assert job["result"]["sources"] == ["https://example.com/book", "http://example.org/toc"]
+    assert job["result"]["warnings"] == []
     with Session(engine) as session:
         assert session.query(Book).count() == 0
+
+
+def test_search_without_sources_warns(client, engine):
+    job_id = _search(client)
+    _run(engine, FakeProvider())
+    assert _job(client, job_id)["result"]["warnings"] == [toc_import.NO_SOURCES_WARNING]
 
 
 def test_search_without_chapters_fails(client, engine):

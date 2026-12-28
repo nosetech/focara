@@ -81,8 +81,13 @@ export function useTocImport({
   /** 直近のジョブ(または送信中)の作り方 */
   const [source, setSource] = useState<JobSource>("photo");
   const [job, setJob] = useState<TocJob | null>(null);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
+  /** 送信中の作り方。source は、ジョブを登録できるまで前のまま残す */
+  const [sendingFrom, setSendingFrom] = useState<JobSource | null>(null);
+  const [sendError, setSendError] = useState<{
+    from: JobSource;
+    text: string;
+  } | null>(null);
+  const sending = sendingFrom !== null;
   const [queue, setQueue] = useState(0);
   const [connLost, setConnLost] = useState(false);
   const nextImage = useRef(1);
@@ -210,8 +215,7 @@ export function useTocImport({
   /** 写真を順に送って、読み取りを始める */
   const start = useCallback(async () => {
     if (photo.blocked || busy) return;
-    setSource("photo");
-    setSending(true);
+    setSendingFrom("photo");
     setSendError(null);
     // 前の結果は、新しいジョブを登録できるまで残す(送信に失敗したら元の表示に戻す)
     let importId: string | null = null;
@@ -224,23 +228,23 @@ export function useTocImport({
       );
       follow(res.job_id, "photo");
     } catch {
-      setSendError(
-        "写真を送れませんでした。通信状態を確認して、もう一度お試しください",
-      );
+      setSendError({
+        from: "photo",
+        text: "写真を送れませんでした。通信状態を確認して、もう一度お試しください",
+      });
       if (importId)
         void apiFetch(`/ai/toc-imports/${importId}`, {
           method: "DELETE",
         }).catch(() => {});
     } finally {
-      setSending(false);
+      setSendingFrom(null);
     }
   }, [photo.blocked, busy, images, follow]);
 
   /** ネットで調べる */
   const startSearch = useCallback(async () => {
     if (search.blocked || busy) return;
-    setSource("search");
-    setSending(true);
+    setSendingFrom("search");
     setSendError(null);
     try {
       const res = await apiFetch<{ job_id: number }>("/ai/toc-imports/search", {
@@ -253,11 +257,12 @@ export function useTocImport({
       });
       follow(res.job_id, "search");
     } catch {
-      setSendError(
-        "調べ始められませんでした。通信状態を確認して、もう一度お試しください",
-      );
+      setSendError({
+        from: "search",
+        text: "調べ始められませんでした。通信状態を確認して、もう一度お試しください",
+      });
     } finally {
-      setSending(false);
+      setSendingFrom(null);
     }
   }, [search.blocked, busy, query, follow]);
 
@@ -319,18 +324,18 @@ export function useTocImport({
     job: mine ? job : null,
     busy,
     /** 表示する状態。sending は写真や検索条件の送信中 */
-    phase: !mine
-      ? null
-      : sending
+    phase: sending
+      ? method === sendingFrom
         ? ("sending" as const)
-        : jobId === null
-          ? null
-          : (job?.status ?? ("loading" as const)),
+        : null
+      : !mine || jobId === null
+        ? null
+        : (job?.status ?? ("loading" as const)),
     queue,
     connLost,
     photo,
     search,
-    sendError: mine ? sendError : null,
+    sendError: sendError?.from === method ? sendError.text : null,
     start,
     startSearch,
     cancel,

@@ -41,6 +41,7 @@ MAX_PAGE = 100_000
 MAX_TITLE_LENGTH = 200
 MAX_SOURCES = 10
 MAX_URL_LENGTH = 2000
+NO_SOURCES_WARNING = "参照元がありません。章とページ数をよく確かめてください"
 
 _IMPORT_ID = re.compile(r"[0-9a-f]{32}")
 
@@ -242,7 +243,11 @@ def _search(provider: AIProvider, query: dict[str, Any]) -> dict[str, Any]:
         )
     )
     output = parse_output(result.text)
-    return {**validate_output(output), "sources": _sources(output.get("sources"))}
+    validated = validate_output(output)
+    sources = _sources(output.get("sources"))
+    if not sources:
+        validated["warnings"].append(NO_SOURCES_WARNING)
+    return {**validated, "sources": sources}
 
 
 jobs.register_handler(KIND, run)

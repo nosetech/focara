@@ -113,8 +113,9 @@ export function applySearchResult(
   result: TocResult,
   query: TocQuery,
 ): BookDraft {
-  const author =
-    query.author || (draft.title === query.title ? draft.author : "");
+  // 書名が空なら、手で入れた著者として残す
+  const sameBook = !draft.title || draft.title === query.title;
+  const author = query.author || (sameBook ? draft.author : "");
   return { ...applyTocResult(draft, result), title: query.title, author };
 }
 

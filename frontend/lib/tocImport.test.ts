@@ -145,6 +145,14 @@ test("applySearchResult: 書名・著者は検索条件から。別の本の著�
     }).author,
     "前の著者",
   );
+  assert.equal(
+    applySearchResult({ ...old, title: "" }, result, {
+      title: "次の本",
+      author: "",
+      isbn: "",
+    }).author,
+    "前の著者",
+  );
 });
 
 test("failText: 検索は写真の文言を出さない", () => {
