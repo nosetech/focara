@@ -84,9 +84,16 @@ export function RunScreen() {
   const memoRef = useRef<RunReadingMemoHandle>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  /** 保存した読書メモ。保存より前に始めた取得の古い内容で上書きしないために使う。 */
+  const memoWrites = useRef(
+    new Map<number, { seq: number; memo: string | null }>(),
+  );
+  const memoSeq = useRef(0);
+
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoad({ state: "loading" });
     const today = new Date();
+    const startedAt = memoSeq.current;
     try {
       const [tasks, projects] = await Promise.all([
         apiFetch<RunTask[]>("/schedule", {
@@ -97,7 +104,12 @@ export function RunScreen() {
       setLoad({
         state: "ready",
         // キャンセルした習慣の子は実行画面に出さない
-        tasks: tasks.filter((t) => t.status !== "cancelled"),
+        tasks: tasks
+          .filter((t) => t.status !== "cancelled")
+          .map((t) => {
+            const w = memoWrites.current.get(t.id);
+            return w && w.seq > startedAt ? { ...t, memo: w.memo } : t;
+          }),
         projects: new Map(
           projects.map((p) => [p.id, { name: p.name, tags: p.tags }]),
         ),
@@ -115,6 +127,7 @@ export function RunScreen() {
 
   /** 読書メモの保存結果を一覧にも反映する(入力欄が作り直されても古い値に戻らないように)。 */
   const onMemoSaved = useCallback((taskId: number, memo: string | null) => {
+    memoWrites.current.set(taskId, { seq: ++memoSeq.current, memo });
     setLoad((l) =>
       l.state === "ready"
         ? {
@@ -124,6 +137,11 @@ export function RunScreen() {
         : l,
     );
   }, []);
+
+  const onMemoLost = useCallback(
+    () => showToast({ msg: MEMO_SAVE_FAILED }),
+    [showToast],
+  );
 
   /** 入力中の読書メモを保存する。保存できないときは知らせて false を返す。 */
   const flushMemo = useCallback(async () => {
@@ -456,6 +474,7 @@ export function RunScreen() {
           memoBlocked={memoBlocked}
           onMemoBlocked={setMemoBlocked}
           onMemoSaved={onMemoSaved}
+          onMemoLost={onMemoLost}
           onComplete={complete}
           onPostpone={postpone}
           onCancel={cancelTask}
@@ -543,6 +562,7 @@ function Ready({
   memoBlocked,
   onMemoBlocked,
   onMemoSaved,
+  onMemoLost,
   onComplete,
   onPostpone,
   onCancel,
@@ -565,6 +585,7 @@ function Ready({
   memoBlocked: boolean;
   onMemoBlocked: (blocked: boolean) => void;
   onMemoSaved: (taskId: number, memo: string | null) => void;
+  onMemoLost: () => void;
   onComplete: (t: RunTask) => Promise<void>;
   onPostpone: (t: RunTask) => Promise<boolean>;
   onCancel: (t: RunTask) => Promise<boolean>;
@@ -801,6 +822,7 @@ function Ready({
               pageEnd={cur.page_end}
               handleRef={memoRef}
               onSaved={onMemoSaved}
+              onLostSave={onMemoLost}
               onBlockedChange={onMemoBlocked}
               onKeyboardInset={setKeyboard}
             />
@@ -819,6 +841,7 @@ function Ready({
           <button
             className={styles.complete}
             disabled={busy || propBlocked || memoBlocked}
+            data-memo-blocked={memoBlocked ? "" : undefined}
             title={
               memoBlocked
                 ? "メモが保存できていません。再試行してから完了してください"

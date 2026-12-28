@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -11,6 +10,7 @@ import {
 } from "react";
 import { apiFetch } from "@/lib/api";
 import {
+  createMemoSaver,
   keyboardInset,
   memoStatusLabel,
   readRangeText,
@@ -24,6 +24,9 @@ export interface RunReadingMemoHandle {
   flush: () => Promise<boolean>;
 }
 
+/** 保存に失敗した入力(タスクごと)。画面内の移動で入力欄が作り直されても残す。 */
+const drafts = new Map<number, string>();
+
 /** 読書の章の子タスク向けの、読むページ範囲と「学び・メモ・感想」の入力欄。 */
 export function RunReadingMemo({
   taskId,
@@ -32,6 +35,7 @@ export function RunReadingMemo({
   pageEnd,
   handleRef,
   onSaved,
+  onLostSave,
   onBlockedChange,
   onKeyboardInset,
 }: {
@@ -41,68 +45,53 @@ export function RunReadingMemo({
   pageEnd: number | null;
   handleRef: Ref<RunReadingMemoHandle>;
   onSaved: (taskId: number, memo: string | null) => void;
+  /** 入力欄が消えたあとに保存が失敗した */
+  onLostSave: () => void;
   /** 保存に失敗している間は true(完了を止める) */
   onBlockedChange: (blocked: boolean) => void;
   /** 入力中にキーボードが覆っている高さ(完了ボタンをその上へ出す) */
   onKeyboardInset: (px: number) => void;
 }) {
-  const [value, setValue] = useState(memo ?? "");
-  const [status, setStatus] = useState<MemoStatus>("idle");
-  const [focused, setFocused] = useState(false);
-  const valueRef = useRef(value);
-  const savedRef = useRef(value);
-  const chain = useRef<Promise<boolean>>(Promise.resolve(true));
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  /** 保存は直列にする(後の保存が先の保存より先に終わらないように)。 */
-  const save = useCallback((): Promise<boolean> => {
-    const run = async (): Promise<boolean> => {
-      const text = valueRef.current;
-      if (text === savedRef.current) {
-        setStatus((s) => (s === "editing" || s === "error" ? "idle" : s));
-        return true;
-      }
-      const body = text === "" ? null : text;
-      setStatus("saving");
-      try {
-        await apiFetch(`/tasks/${taskId}/memo`, {
-          method: "PUT",
-          body: { memo: body },
-        });
-      } catch {
-        setStatus("error");
-        return false;
-      }
-      savedRef.current = text;
-      onSaved(taskId, body);
-      setStatus(valueRef.current === text ? "saved" : "editing");
-      return true;
-    };
-    chain.current = chain.current.then(run, run);
-    return chain.current;
-  }, [taskId, onSaved]);
-
-  useImperativeHandle(
-    handleRef,
-    () => ({
-      flush: async () => {
-        let ok = await save();
-        // 保存中に入力が進んだ分も保存してから返す
-        while (ok && valueRef.current !== savedRef.current) ok = await save();
-        return ok;
-      },
-    }),
-    [save],
+  // 保存に失敗したまま画面が切り替わっていた場合は、その入力を戻して出す
+  const [value, setValue] = useState(() => drafts.get(taskId) ?? memo ?? "");
+  const [status, setStatus] = useState<MemoStatus>(() =>
+    drafts.has(taskId) ? "error" : "idle",
   );
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const [saver] = useState(() =>
+    createMemoSaver({
+      initial: memo ?? "",
+      draft: drafts.get(taskId),
+      put: async (text) => {
+        const body = text === "" ? null : text;
+        try {
+          await apiFetch(`/tasks/${taskId}/memo`, {
+            method: "PUT",
+            body: { memo: body },
+          });
+        } catch (e) {
+          drafts.set(taskId, text);
+          throw e;
+        }
+        drafts.delete(taskId);
+        onSaved(taskId, body);
+      },
+      onStatus: setStatus,
+    }),
+  );
+  const save = saver.save;
+
+  useImperativeHandle(handleRef, () => ({ flush: saver.flush }), [saver]);
 
   // 別の場所(タスク詳細)で変わった内容を取り込む。未保存の入力は上書きしない
   useEffect(() => {
-    if (valueRef.current !== savedRef.current) return;
-    const next = memo ?? "";
-    valueRef.current = next;
-    savedRef.current = next;
-    setValue(next);
-  }, [memo]);
+    const next = saver.sync(memo ?? "");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (next !== null) setValue(next);
+  }, [memo, saver]);
 
   useEffect(() => {
     onBlockedChange(status === "error");
@@ -117,9 +106,13 @@ export function RunReadingMemo({
     document.addEventListener("visibilitychange", onHide);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
-      void save();
+      clearTimeout(blurTimer.current);
+      // 入力欄が消えるときの保存の失敗は、トーストで知らせる
+      void save().then((ok) => {
+        if (!ok) onLostSave();
+      });
     };
-  }, [save]);
+  }, [save, onLostSave]);
 
   useEffect(() => {
     const vv = window.visualViewport;
@@ -154,8 +147,8 @@ export function RunReadingMemo({
     <>
       <div className={styles.range}>
         <svg
-          width="15"
-          height="15"
+          width="14"
+          height="14"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -222,11 +215,11 @@ export function RunReadingMemo({
           aria-invalid={failed || undefined}
           aria-describedby={`${id}-note`}
           onChange={(e) => {
-            valueRef.current = e.target.value;
+            saver.edit(e.target.value);
             setValue(e.target.value);
-            setStatus("editing");
           }}
           onFocus={(e) => {
+            clearTimeout(blurTimer.current);
             setFocused(true);
             // ソフトウェアキーボードで隠れないように、入力欄を見える位置へ
             if (window.matchMedia("(max-width: 899px)").matches) {
@@ -235,7 +228,8 @@ export function RunReadingMemo({
             }
           }}
           onBlur={() => {
-            setFocused(false);
+            // 完了ボタンなどのタップ中に位置が動かないよう、少し待ってから戻す
+            blurTimer.current = setTimeout(() => setFocused(false), 120);
             void save();
           }}
         />

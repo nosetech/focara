@@ -346,6 +346,11 @@
   cursor: default;
 }
 
+.complete[data-memo-blocked]:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .postpone,
 .cancelBtn,
 .actions kbd {

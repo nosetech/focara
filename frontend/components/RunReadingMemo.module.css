@@ -155,6 +155,11 @@
     font-size: 14px;
   }
 
+  .range svg {
+    width: 15px;
+    height: 15px;
+  }
+
   .memo {
     margin-top: 20px;
     max-width: 600px;
