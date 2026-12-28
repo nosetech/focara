@@ -18,7 +18,7 @@ import {
   type ChapterRow,
 } from "@/lib/reading";
 import { BOOK_ICON } from "./BookIcon";
-import { BookPhoto } from "./BookPhoto";
+import { BookPhoto, BookSearch, TocStatus } from "./BookPhoto";
 import { NumberInput } from "./NumberInput";
 import { WarnIcon } from "./WarnIcon";
 import type { BookMethod, TocImport } from "./useTocImport";
@@ -52,9 +52,14 @@ const METHODS: { key: BookMethod; label: string; path: string }[] = [
     label: "目次の写真",
     path: "M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   },
+  {
+    key: "search",
+    label: "ネット検索",
+    path: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4",
+  },
 ];
 
-/** 本の登録・確認シート(手入力・目次の写真)。登録するまでタスクは作らない。 */
+/** 本の登録・確認シート(手入力・目次の写真・ネット検索)。登録するまでタスクは作らない。 */
 export function BookSheet({
   variant,
   draft,
@@ -68,7 +73,7 @@ export function BookSheet({
 }: {
   variant: "sheet" | "panel";
   draft: BookDraft;
-  /** 目次の写真の読み取り。閉じても続くように、呼び出し側が持つ */
+  /** 目次の写真の読み取りとネット検索。閉じても続くように、呼び出し側が持つ */
   toc: TocImport;
   projects: { id: number; name: string }[];
   /** 登録中。シートを閉じて開き直しても二重に登録しないよう、呼び出し側が持つ */
@@ -90,17 +95,25 @@ export function BookSheet({
   const blocked = saving || toc.busy || result.reason !== "";
   const { method, busy } = toc;
   const read =
-    method === "photo" && toc.phase === "succeeded" ? toc.job?.result : null;
-  // 写真は、読み取った案が出るまで入力欄を出さない
+    method !== "manual" && toc.phase === "succeeded" ? toc.job?.result : null;
+  // 写真・検索は、案が出るまで入力欄を出さない
   const showForm = method === "manual" || !!read;
   const step =
     toc.phase === "pending"
       ? "順番待ち"
       : busy
-        ? "読み取り中"
+        ? method === "search"
+          ? "検索中"
+          : "読み取り中"
         : read
           ? "確認・編集"
           : METHODS.find((m) => m.key === method)?.label;
+
+  /** 手入力に切り替える。検索していた書名は引き継ぐ */
+  const carryTitle = () => {
+    const title = toc.query.title.trim();
+    if (!draft.title && title) onDraft({ ...draft, title });
+  };
 
   const register = async () => {
     if (blocked) return;
@@ -404,7 +417,12 @@ export function BookSheet({
                 type="button"
                 aria-pressed={method === m.key}
                 disabled={busy && method !== m.key}
-                onClick={() => toc.setMethod(m.key)}
+                onClick={() => {
+                  if (m.key === "manual") carryTitle();
+                  setMenuFor(null);
+                  setSplit(null);
+                  toc.setMethod(m.key);
+                }}
               >
                 {icon(m.path)}
                 {m.label}
@@ -417,6 +435,16 @@ export function BookSheet({
             </p>
           )}
           {method === "photo" && <BookPhoto toc={toc} />}
+          {method === "search" && <BookSearch toc={toc} />}
+          {method !== "manual" && (
+            <TocStatus
+              toc={toc}
+              onManual={() => {
+                carryTitle();
+                toc.toManual();
+              }}
+            />
+          )}
           {showForm && (
             <>
               {read && (
@@ -428,7 +456,9 @@ export function BookSheet({
                   )}
                   <div>
                     <p>
-                      写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。
+                      {method === "search"
+                        ? "ネットで調べた結果です。参照元と照らして、書名・ページ数・章を確かめてから登録してください。"
+                        : "写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。"}
                     </p>
                     {[...new Set(read.warnings)].map((w) => (
                       <p key={w}>{w}</p>
@@ -479,6 +509,25 @@ export function BookSheet({
                   </select>
                 </div>
               </div>
+
+              {method === "search" && !!read?.sources.length && (
+                <div className={own.sources}>
+                  <div id="book-sources">参照元</div>
+                  <ul aria-labelledby="book-sources">
+                    {read.sources.map((url) => (
+                      <li key={url}>
+                        {icon(
+                          "M10 14l4-4M8.5 11.5l-2 2a3 3 0 0 0 4 4l2-2M15.5 12.5l2-2a3 3 0 0 0-4-4l-2 2",
+                          12,
+                        )}
+                        <a href={url} target="_blank" rel="noopener noreferrer">
+                          {url}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <section className={own.chapters} aria-labelledby="book-chapters">
                 <div className={own.chHead}>

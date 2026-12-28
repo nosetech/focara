@@ -1,11 +1,14 @@
-"""目次の写真の受け付けと読み取りジョブの登録(docs/architecture.md 5 章)。
+"""目次の写真の受け付けと、読み取り・ネット検索のジョブの登録(docs/architecture.md 5 章)。
 
+ネット検索は POST /search(書名と、任意で著者・ISBN)。
 画像は1リクエストに1枚ずつ本文で受け取り(依存を増やさない)、最後に読み取りを始める。
 状態と結果は GET /api/ai/jobs/{id}、順番待ちのキャンセルは POST /api/ai/jobs/{id}/cancel。
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from focara.ai import toc_import
 from focara.api.deps import ConfigDep, SessionDep
@@ -22,6 +25,20 @@ class UploadedImage(BaseModel):
 
 class TocImportCreated(BaseModel):
     job_id: int
+
+
+class TocSearch(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    author: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    isbn: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] | None = None
+
+
+# "/{import_id}" より先に登録する
+@router.post("/search", response_model=TocImportCreated, status_code=202)
+def start_search(body: TocSearch, session: SessionDep) -> TocImportCreated:
+    """書名などで目次をネットで調べるジョブを登録する。本は登録しない。"""
+    job = toc_import.enqueue_search(session, body.title, body.author or None, body.isbn or None)
+    return TocImportCreated(job_id=job.id)
 
 
 @router.post("/images", response_model=UploadedImage, status_code=201)

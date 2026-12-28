@@ -3,11 +3,14 @@ import { test } from "node:test";
 import { deriveDraft, newBookDraft } from "./reading.ts";
 import {
   MAX_IMAGE_BYTES,
+  applySearchResult,
   applyTocResult,
   elapsedText,
   failText,
   imageError,
+  jobQuery,
   photoState,
+  searchState,
 } from "./tocImport.ts";
 
 test("imageError: 形式とサイズ", () => {
@@ -91,4 +94,70 @@ test("elapsedText", () => {
   const at = "2026-01-01T00:00:00Z";
   assert.equal(elapsedText(at, Date.parse(at) + 75_000), "1:15");
   assert.equal(elapsedText(null, 0), "0:00");
+});
+
+test("searchState: 書名が空なら押せない", () => {
+  assert.equal(searchState("  ", false).blocked, true);
+  assert.equal(searchState("本", false).blocked, false);
+  assert.match(searchState("本", true).reason, /置き換わります/);
+});
+
+test("jobQuery: 検索のジョブだけ入力を返す", () => {
+  const job = {
+    id: 1,
+    status: "succeeded" as const,
+    result: null,
+    error: null,
+    started_at: null,
+  };
+  assert.equal(jobQuery(job), null);
+  assert.equal(jobQuery({ ...job, params: {} }), null);
+  assert.deepEqual(
+    jobQuery({
+      ...job,
+      params: { query: { title: "本", author: null, isbn: null } },
+    }),
+    { title: "本", author: "", isbn: "" },
+  );
+});
+
+test("applySearchResult: 書名・著者は検索条件から。別の本の著者は残さない", () => {
+  const result = {
+    total_pages: 100,
+    chapters: [{ title: "一", page_start: 1 }],
+    sources: ["https://example.com"],
+    warnings: [],
+  };
+  const old = { ...newBookDraft(), title: "前の本", author: "前の著者" };
+  const next = applySearchResult(old, result, {
+    title: "次の本",
+    author: "",
+    isbn: "",
+  });
+  assert.equal(next.title, "次の本");
+  assert.equal(next.author, "");
+  assert.equal(next.total, "100");
+  assert.equal(
+    applySearchResult(old, result, {
+      title: "前の本",
+      author: "",
+      isbn: "",
+    }).author,
+    "前の著者",
+  );
+  assert.equal(
+    applySearchResult({ ...old, title: "" }, result, {
+      title: "次の本",
+      author: "",
+      isbn: "",
+    }).author,
+    "前の著者",
+  );
+});
+
+test("failText: 検索は写真の文言を出さない", () => {
+  for (const e of ["AITimeoutError: x", "TocNotFoundError: x"]) {
+    assert.match(failText(e).text, /写真/);
+    assert.doesNotMatch(failText(e, true).text, /写真/);
+  }
 });

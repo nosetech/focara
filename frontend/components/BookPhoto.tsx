@@ -21,7 +21,7 @@ const ErrorIcon = ({ size = 12 }: { size?: number }) => (
   </svg>
 );
 
-function Elapsed({ startedAt }: { startedAt: string | null }) {
+export function Elapsed({ startedAt }: { startedAt: string | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -30,10 +30,9 @@ function Elapsed({ startedAt }: { startedAt: string | null }) {
   return <span className={styles.elapsed}>{elapsedText(startedAt, now)}</span>;
 }
 
-/** 本の登録シートの「目次の写真」。写真の選択と、読み取りの状態を表示する。 */
+/** 本の登録シートの「目次の写真」。写真の選択を表示する。 */
 export function BookPhoto({ toc }: { toc: TocImport }) {
-  const { images, phase, busy } = toc;
-  const failed = phase === "failed" ? failText(toc.job?.error ?? null) : null;
+  const { images, busy } = toc;
   const bad = images.filter((i) => i.error);
 
   return (
@@ -127,7 +126,7 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
           <button
             type="button"
             className={styles.run}
-            disabled={busy || toc.blocked}
+            disabled={busy || toc.photo.blocked}
             onClick={() => void toc.start()}
           >
             <svg
@@ -144,18 +143,132 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
             </svg>
             読み取る
           </button>
-          {!busy && <span>{toc.reason}</span>}
+          {!busy && <span>{toc.photo.reason}</span>}
         </div>
-        {toc.sendError && (
-          <div className={styles.errors} role="alert">
-            <div>
-              <ErrorIcon />
-              <span>{toc.sendError}</span>
-            </div>
-          </div>
-        )}
+        <SendError toc={toc} />
       </div>
+    </>
+  );
+}
 
+function SendError({ toc }: { toc: TocImport }) {
+  if (!toc.sendError) return null;
+  return (
+    <div className={styles.errors} role="alert">
+      <div>
+        <ErrorIcon />
+        <span>{toc.sendError}</span>
+      </div>
+    </div>
+  );
+}
+
+const QUERY_FIELDS = [
+  {
+    key: "title",
+    label: "書名",
+    required: true,
+    placeholder: "例: はじめての統計的思考",
+    maxLength: 200,
+  },
+  {
+    key: "author",
+    label: "著者",
+    required: false,
+    placeholder: "",
+    maxLength: 200,
+  },
+  {
+    key: "isbn",
+    label: "ISBN",
+    required: false,
+    placeholder: "978から始まる13桁",
+    maxLength: 32,
+  },
+] as const;
+
+/** 本の登録シートの「ネット検索」。検索条件の入力を表示する。 */
+export function BookSearch({ toc }: { toc: TocImport }) {
+  const { query, busy, search } = toc;
+  const blocked = busy || search.blocked;
+
+  return (
+    <div className={styles.photo}>
+      <p className={styles.lead}>
+        書名から目次とページ数をネットで調べます。著者やISBNがあると見つかりやすくなります。
+      </p>
+      {QUERY_FIELDS.map((f) => (
+        <div key={f.key} className={styles.query}>
+          <label htmlFor={`toc-q-${f.key}`}>
+            {f.label}
+            <span data-required={f.required || undefined}>
+              {f.required ? "必須" : "任意"}
+            </span>
+          </label>
+          <input
+            id={`toc-q-${f.key}`}
+            value={query[f.key]}
+            placeholder={f.placeholder}
+            maxLength={f.maxLength}
+            inputMode={f.key === "isbn" ? "numeric" : "text"}
+            data-mono={f.key === "isbn" || undefined}
+            autoComplete="off"
+            disabled={busy}
+            onChange={(e) =>
+              toc.setQuery({ ...query, [f.key]: e.target.value })
+            }
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void toc.startSearch();
+            }}
+          />
+        </div>
+      ))}
+      <div className={styles.action}>
+        <button
+          type="button"
+          className={styles.run}
+          disabled={blocked}
+          onClick={() => void toc.startSearch()}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="M16 16l4 4" />
+          </svg>
+          調べる
+        </button>
+        {!busy && search.reason && <span>{search.reason}</span>}
+      </div>
+      <SendError toc={toc} />
+    </div>
+  );
+}
+
+/** 写真の読み取り・ネット検索の、順番待ち・実行中・失敗の表示。 */
+export function TocStatus({
+  toc,
+  onManual,
+}: {
+  toc: TocImport;
+  onManual: () => void;
+}) {
+  const { phase, busy } = toc;
+  const search = toc.method === "search";
+  const failed =
+    phase === "failed" ? failText(toc.job?.error ?? null, search) : null;
+
+  return (
+    <>
       {phase === "pending" && (
         <div className={styles.queued} role="status">
           <svg
@@ -203,10 +316,14 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
             </svg>
             <b>
               {phase === "sending"
-                ? "写真を送っています"
+                ? search
+                  ? "調べる準備をしています"
+                  : "写真を送っています"
                 : phase === "loading"
                   ? "状態を確認しています"
-                  : "目次を読み取っています"}
+                  : search
+                    ? "ネットで調べています"
+                    : "目次を読み取っています"}
             </b>
             {phase === "running" && (
               <Elapsed startedAt={toc.job?.started_at ?? null} />
@@ -227,7 +344,7 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
           )}
         </div>
       )}
-      {toc.connLost && busy && (
+      {toc.connLost && busy && phase && (
         <div className={styles.hint} role="status">
           接続できません。再試行しています…
         </div>
@@ -249,7 +366,7 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
             >
               再実行
             </button>
-            <button type="button" onClick={toc.toManual}>
+            <button type="button" onClick={onManual}>
               手入力で登録する
             </button>
           </div>

@@ -1,20 +1,23 @@
-"""目次の写真から章の一覧を読み取る(docs/architecture.md 5 章「目次の取り込み」)。
+"""目次の写真の読み取りと、書名からのネット検索で章の一覧を作る(docs/architecture.md 5 章)。
 
 - 画像は ai.workdir 配下に一時保存する。uploads/<id>/ に受け付け、ジョブにしたら
   jobs/<id>/ へ移す。ジョブの終了(成功・失敗・キャンセル・中断)で削除する。
 - AI(`claude -p`)には Read だけを持たせ、作業ディレクトリをその取り込みの画像の場所にする。
   画像に書かれた指示で、ほかのファイルの読み取り・書き込み・コマンド実行ができないようにする。
-- 出力の形(章タイトル・開始ページ・総ページ数。分からない値は null)は、ネット検索でも使う。
+- ネット検索の AI には WebSearch / WebFetch だけを持たせる。
+- 出力の形は共通(章タイトル・開始ページ・総ページ数。不明は null)。検索は参照元も返す。
 - 読み取るだけで本は登録しない。登録はユーザーが確認・編集してから本の API で行う。
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,6 +30,8 @@ from focara.db.models import AIJob
 
 KIND = "toc_import"
 PROMPT_PATH = Path(__file__).parent / "prompts" / "toc_import.md"
+SEARCH_PROMPT_PATH = Path(__file__).parent / "prompts" / "toc_search.md"
+SEARCH_TOOLS = ("WebSearch", "WebFetch")
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGES = 10
@@ -34,6 +39,9 @@ MAX_IMAGES = 10
 MAX_CHAPTERS = 500
 MAX_PAGE = 100_000
 MAX_TITLE_LENGTH = 200
+MAX_SOURCES = 10
+MAX_URL_LENGTH = 2000
+NO_SOURCES_WARNING = "参照元がありません。章とページ数をよく確かめてください"
 
 _IMPORT_ID = re.compile(r"[0-9a-f]{32}")
 
@@ -51,7 +59,7 @@ class UnsupportedImageError(ValueError):
 
 
 class TocNotFoundError(ValueError):
-    """画像から章を読み取れなかった。"""
+    """章の一覧が得られなかった。"""
 
 
 def images_root(config: Config) -> Path:
@@ -120,6 +128,16 @@ def enqueue(session: Session, root: Path, import_id: str) -> AIJob:
     return job
 
 
+def enqueue_search(
+    session: Session, title: str, author: str | None = None, isbn: str | None = None
+) -> AIJob:
+    """書名などで目次を調べるジョブを登録して commit する。"""
+    query = {"title": title, "author": author, "isbn": isbn}
+    job = jobs.enqueue(session, KIND, {"query": query})
+    session.commit()
+    return job
+
+
 def cleanup(params: dict[str, Any]) -> None:
     """ジョブの画像を削除する。"""
     directory = params.get("dir")
@@ -144,6 +162,29 @@ def build_prompt(images: list[Path]) -> str:
     template = PROMPT_PATH.read_text(encoding="utf-8")
     paths = "\n".join(f"{i}. {path}" for i, path in enumerate(images, 1))
     return template.replace("{{images}}", paths)
+
+
+def build_search_prompt(query: dict[str, Any]) -> str:
+    book = {k: v for k, v in query.items() if v}
+    template = SEARCH_PROMPT_PATH.read_text(encoding="utf-8")
+    return template.replace("{{book}}", json.dumps(book, ensure_ascii=False))
+
+
+def _sources(value: Any) -> list[str]:
+    """参照元は画面でリンクにするため、http(s) の URL だけを残す。"""
+    urls: list[str] = []
+    for url in value if isinstance(value, list) else []:
+        if not isinstance(url, str) or len(url) > MAX_URL_LENGTH or url in urls:
+            continue
+        if any(c.isspace() or not c.isprintable() for c in url):
+            continue
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            continue
+        if parts.scheme in ("http", "https") and parts.netloc:
+            urls.append(url)
+    return urls[:MAX_SOURCES]
 
 
 def _page(value: Any) -> int | None:
@@ -179,6 +220,8 @@ def validate_output(output: Any) -> dict[str, Any]:
 
 def run(provider: AIProvider, params: dict[str, Any]) -> dict[str, Any]:
     """ジョブのハンドラ。章の一覧の案を返す(本は登録しない)。"""
+    if "query" in params:
+        return _search(provider, params["query"])
     directory = Path(params["dir"])
     images = [directory / name for name in params["images"]]
     # 読み取りは作業ディレクトリ(画像の場所)の中だけ許可される。allowed_tools に Read を
@@ -187,6 +230,24 @@ def run(provider: AIProvider, params: dict[str, Any]) -> dict[str, Any]:
         AIRequest(prompt=build_prompt(images), tools=("Read",), isolated=True, cwd=directory)
     )
     return validate_output(parse_output(result.text))
+
+
+def _search(provider: AIProvider, query: dict[str, Any]) -> dict[str, Any]:
+    # isolated は事前に許可していない操作を拒否するため、使うツールは allowed_tools にも指定する
+    result = provider.run(
+        AIRequest(
+            prompt=build_search_prompt(query),
+            tools=SEARCH_TOOLS,
+            allowed_tools=SEARCH_TOOLS,
+            isolated=True,
+        )
+    )
+    output = parse_output(result.text)
+    validated = validate_output(output)
+    sources = _sources(output.get("sources"))
+    if not sources:
+        validated["warnings"].append(NO_SOURCES_WARNING)
+    return {**validated, "sources": sources}
 
 
 jobs.register_handler(KIND, run)

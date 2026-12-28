@@ -199,5 +199,11 @@ MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して�
   - 制限は `AIRequest(tools=("Read",), isolated=True, cwd=...)`。`--tools Read --setting-sources "" --strict-mcp-config --disable-slash-commands --permission-mode dontAsk --no-session-persistence` を付け、自動メモリと git の情報も渡さない。`--allowedTools` に `Read` は足さない(足すとディレクトリ外も読めるようになる)ため、`cwd` の中だけが読める。
   - 実行ログに書く前に、画像などの base64 を取り除く(stream-json の出力には読み込んだ画像がそのまま含まれる)。
   - 確認(Claude Code 2.1.358): 使えるツールは `Read` だけで、`cwd` の外の読み取りは拒否された。
+- 実装(#252、ネット検索): 写真と同じ kind `toc_import` のジョブで、`params` が `query`(書名・著者・ISBN)を持つと検索になる。
+  - API: `POST /api/ai/toc-imports/search`(`title` 必須、`author` / `isbn` 任意。ジョブ登録。202)。プロンプトは `ai/prompts/toc_search.md`。
+  - 制限は `AIRequest(tools=("WebSearch","WebFetch"), allowed_tools=(同じ), isolated=True)`。`dontAsk` は事前に許可していない操作を拒否するため、`allowed_tools` にも指定する。
+  - 結果の `sources` は `http` / `https` の URL だけを残す(画面でリンクにするため)。書名・著者は AI に返させず、画面で検索条件の値を入れる。
+  - 確認(Claude Code 2.1.358): 使えるツールは `WebSearch` / `WebFetch` だけで、ファイルの読み書き・コマンド実行・Agent・Skill・MCP は提供されない。`file://` と `localhost` は `WebFetch` が拒否する。
+  - 残るリスク: `WebFetch` は `127.0.0.1` などの IP へも接続する(HTTP は HTTPS に切り替えるため、HTTP の backend には届かない)。ページに仕込まれた指示に従うと、読んだ内容を `WebFetch` の URL に載せて外部へ送ることもできる。依頼として渡すのは検索条件だけだが、Claude Code が作業ディレクトリのパスなどを文脈に含める可能性がある。
 
 **要約**(AI ジョブ `reading_summary`): ツールを許可せず、章順に並べた子のメモをプロンプトに埋め込んで 1 ページ分の Markdown にまとめる。ジョブの `params` に `book_id` を持たせる。ハンドラは DB を触らない方針(4-2)のままにするため、`JobRunner` に成功後の反映処理を用途ごとに登録できるようにし、成功したときだけ `books.summary` / `summary_generated_at` を更新する(本が削除されていれば何もしない)。同じ本に `pending` / `running` の要約ジョブがあれば 409。本の詳細は直近の要約ジョブの状態とエラーを返す。メモが 0 件なら API でも拒否する。表示は `MarkdownView` を使う。
