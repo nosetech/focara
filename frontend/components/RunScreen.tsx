@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type RefObject,
   type ReactNode,
@@ -44,6 +45,7 @@ import { HabitBadge } from "./HabitBadge";
 import { TagChips } from "./TagChips";
 import { RunProperties, type RunPropertiesHandle } from "./RunProperties";
 import { useShell } from "./ShellContext";
+import { RunReadingMemo, type RunReadingMemoHandle } from "./RunReadingMemo";
 import Link from "next/link";
 import { ThemeIconButton } from "./ThemeIconButton";
 import { MarkdownView } from "./MarkdownView";
@@ -59,6 +61,7 @@ type ProjectInfo = { name: string; tags: string[] };
 const MAX_UPCOMING = 6;
 const TOAST_MS = 4000;
 const TAP_SLOP = 8;
+const MEMO_SAVE_FAILED = "メモを保存できませんでした";
 
 function estimate(t: RunTask) {
   return t.estimate_minutes != null ? `${t.estimate_minutes}分` : "";
@@ -77,11 +80,20 @@ export function RunScreen() {
   const [addToday, setAddToday] = useState(false);
   const [propBlocked, setPropBlocked] = useState(false);
   const propsRef = useRef<RunPropertiesHandle>(null);
+  const [memoBlocked, setMemoBlocked] = useState(false);
+  const memoRef = useRef<RunReadingMemoHandle>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /** 保存した読書メモ。保存より前に始めた取得の古い内容で上書きしないために使う。 */
+  const memoWrites = useRef(
+    new Map<number, { seq: number; memo: string | null }>(),
+  );
+  const memoSeq = useRef(0);
 
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoad({ state: "loading" });
     const today = new Date();
+    const startedAt = memoSeq.current;
     try {
       const [tasks, projects] = await Promise.all([
         apiFetch<RunTask[]>("/schedule", {
@@ -92,7 +104,12 @@ export function RunScreen() {
       setLoad({
         state: "ready",
         // キャンセルした習慣の子は実行画面に出さない
-        tasks: tasks.filter((t) => t.status !== "cancelled"),
+        tasks: tasks
+          .filter((t) => t.status !== "cancelled")
+          .map((t) => {
+            const w = memoWrites.current.get(t.id);
+            return w && w.seq > startedAt ? { ...t, memo: w.memo } : t;
+          }),
         projects: new Map(
           projects.map((p) => [p.id, { name: p.name, tags: p.tags }]),
         ),
@@ -108,6 +125,31 @@ export function RunScreen() {
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
+  /** 読書メモの保存結果を一覧にも反映する(入力欄が作り直されても古い値に戻らないように)。 */
+  const onMemoSaved = useCallback((taskId: number, memo: string | null) => {
+    memoWrites.current.set(taskId, { seq: ++memoSeq.current, memo });
+    setLoad((l) =>
+      l.state === "ready"
+        ? {
+            ...l,
+            tasks: l.tasks.map((t) => (t.id === taskId ? { ...t, memo } : t)),
+          }
+        : l,
+    );
+  }, []);
+
+  const onMemoLost = useCallback(
+    () => showToast({ msg: MEMO_SAVE_FAILED }),
+    [showToast],
+  );
+
+  /** 入力中の読書メモを保存する。保存できないときは知らせて false を返す。 */
+  const flushMemo = useCallback(async () => {
+    if (!memoRef.current || (await memoRef.current.flush())) return true;
+    showToast({ msg: MEMO_SAVE_FAILED });
+    return false;
+  }, [showToast]);
+
   const complete = useCallback(
     async (task: RunTask) => {
       setBusy(true);
@@ -117,6 +159,7 @@ export function RunScreen() {
           showToast({ msg: "プロパティの値を確認してください" });
           return;
         }
+        if (!(await flushMemo())) return;
         await apiFetch(`/tasks/${task.id}/complete`, { method: "POST" });
         showToast({
           msg: "完了しました · 今日の記録に追加",
@@ -128,7 +171,7 @@ export function RunScreen() {
         setBusy(false);
       }
     },
-    [fetchAll, showToast],
+    [fetchAll, flushMemo, showToast],
   );
 
   /** 戻り値は成功したか(失敗時は呼び出し側でカードを元の位置に戻す)。 */
@@ -136,6 +179,8 @@ export function RunScreen() {
     async (task: RunTask): Promise<boolean> => {
       setBusy(true);
       try {
+        // 次のタスクに切り替わると入力欄が消えるので、先に保存する
+        if (!(await flushMemo())) return false;
         await apiFetch(`/tasks/${task.id}/postpone`, {
           method: "POST",
           body: postponeBody(new Date()),
@@ -165,7 +210,7 @@ export function RunScreen() {
         setBusy(false);
       }
     },
-    [fetchAll, showToast],
+    [fetchAll, flushMemo, showToast],
   );
 
   /** 習慣の子をキャンセルする。戻り値は成功したか。 */
@@ -257,6 +302,16 @@ export function RunScreen() {
   const curTask =
     load.state === "ready" ? buildRunView(load.tasks).queue[0] : undefined;
 
+  const curId = curTask?.id;
+  const openDetail = useCallback(
+    async (id: number) => {
+      // いま着手のタスクは、詳細に最新のメモが出るように先に保存する
+      if (id === curId && !(await flushMemo())) return;
+      setDetailId(id);
+    },
+    [curId, flushMemo],
+  );
+
   // デスクトップのショートカット: Enterで完了 / Sで後回し
   useEffect(() => {
     if (!curTask || busy || detailId != null) return;
@@ -265,7 +320,7 @@ export function RunScreen() {
       if (el && /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Enter") {
-        if (propBlocked) return;
+        if (propBlocked || memoBlocked) return;
         e.preventDefault();
         void complete(curTask);
       } else if (e.key === "s" || e.key === "S") {
@@ -275,7 +330,7 @@ export function RunScreen() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [curTask, busy, detailId, complete, postpone, propBlocked]);
+  }, [curTask, busy, detailId, complete, postpone, propBlocked, memoBlocked]);
 
   const slot: TimeSlot | null = now ? currentSlot(now) : null;
   const { openQuickAdd } = useShell();
@@ -415,10 +470,15 @@ export function RunScreen() {
           propsRef={propsRef}
           propBlocked={propBlocked}
           onPropBlocked={setPropBlocked}
+          memoRef={memoRef}
+          memoBlocked={memoBlocked}
+          onMemoBlocked={setMemoBlocked}
+          onMemoSaved={onMemoSaved}
+          onMemoLost={onMemoLost}
           onComplete={complete}
           onPostpone={postpone}
           onCancel={cancelTask}
-          onOpenDetail={setDetailId}
+          onOpenDetail={(id) => void openDetail(id)}
           now={now}
           resumed={resumed}
           dayEndHour={dayEndHour}
@@ -498,6 +558,11 @@ function Ready({
   propsRef,
   propBlocked,
   onPropBlocked,
+  memoRef,
+  memoBlocked,
+  onMemoBlocked,
+  onMemoSaved,
+  onMemoLost,
   onComplete,
   onPostpone,
   onCancel,
@@ -516,6 +581,11 @@ function Ready({
   propsRef: RefObject<RunPropertiesHandle | null>;
   propBlocked: boolean;
   onPropBlocked: (blocked: boolean) => void;
+  memoRef: RefObject<RunReadingMemoHandle | null>;
+  memoBlocked: boolean;
+  onMemoBlocked: (blocked: boolean) => void;
+  onMemoSaved: (taskId: number, memo: string | null) => void;
+  onMemoLost: () => void;
   onComplete: (t: RunTask) => Promise<void>;
   onPostpone: (t: RunTask) => Promise<boolean>;
   onCancel: (t: RunTask) => Promise<boolean>;
@@ -527,6 +597,7 @@ function Ready({
   onResched: () => void;
   onAddToday: () => void;
 }) {
+  const [keyboard, setKeyboard] = useState(0);
   const view = buildRunView(tasks);
   const cur = view.queue[0];
   const curProject =
@@ -595,7 +666,9 @@ function Ready({
   const priLabel = priorityLabel(cur.priority);
   if (priLabel) chips.push({ label: `優先度 ${priLabel}` });
   if (cur.estimate_minutes != null) chips.push({ label: estimate(cur) });
-  if (cur.memo) chips.push({ label: "メモあり" });
+  const reading = cur.book_id != null;
+  // 読書の子はメモの入力欄がカードに出るので、「メモあり」は出さない
+  if (cur.memo && !reading) chips.push({ label: "メモあり" });
 
   const upcoming: React.ReactNode[] = [];
   let prev = cur.time_slot;
@@ -637,7 +710,12 @@ function Ready({
 
   return (
     <div className={styles.runLayout}>
-      <div className={styles.runMain} data-banner={finished ? "" : undefined}>
+      <div
+        className={styles.runMain}
+        data-banner={finished ? "" : undefined}
+        data-keyboard={keyboard ? "" : undefined}
+        style={{ "--keyboard": `${keyboard}px` } as CSSProperties}
+      >
         <div className={styles.progress}>
           <div className={styles.bar}>
             <div style={{ width: `${pct}%` }} />
@@ -734,7 +812,21 @@ function Ready({
               </span>
             ))}
           </div>
-          {cur.memo && <RunMemo key={cur.id} memo={cur.memo} />}
+          {cur.memo && !reading && <RunMemo key={cur.id} memo={cur.memo} />}
+          {reading && (
+            <RunReadingMemo
+              key={cur.id}
+              taskId={cur.id}
+              memo={cur.memo}
+              pageStart={cur.page_start}
+              pageEnd={cur.page_end}
+              handleRef={memoRef}
+              onSaved={onMemoSaved}
+              onLostSave={onMemoLost}
+              onBlockedChange={onMemoBlocked}
+              onKeyboardInset={setKeyboard}
+            />
+          )}
         </SwipeCard>
 
         {/* 値の入力欄はスワイプ・タップ判定の外(カードの下)に置く。現在タスクのみ */}
@@ -748,7 +840,13 @@ function Ready({
         <div className={styles.actions}>
           <button
             className={styles.complete}
-            disabled={busy || propBlocked}
+            disabled={busy || propBlocked || memoBlocked}
+            data-memo-blocked={memoBlocked ? "" : undefined}
+            title={
+              memoBlocked
+                ? "メモが保存できていません。再試行してから完了してください"
+                : undefined
+            }
             onClick={() => void onComplete(cur)}
           >
             <svg
