@@ -207,3 +207,7 @@ MCP 経由で AI が登録したタスク(`source=ai`)を、人が確認して�
   - 残るリスク: `WebFetch` は `127.0.0.1` などの IP へも接続する(HTTP は HTTPS に切り替えるため、HTTP の backend には届かない)。ページに仕込まれた指示に従うと、読んだ内容を `WebFetch` の URL に載せて外部へ送ることもできる。依頼として渡すのは検索条件だけだが、Claude Code が作業ディレクトリのパスなどを文脈に含める可能性がある。
 
 **要約**(AI ジョブ `reading_summary`): ツールを許可せず、章順に並べた子のメモをプロンプトに埋め込んで 1 ページ分の Markdown にまとめる。ジョブの `params` に `book_id` を持たせる。ハンドラは DB を触らない方針(4-2)のままにするため、`JobRunner` に成功後の反映処理を用途ごとに登録できるようにし、成功したときだけ `books.summary` / `summary_generated_at` を更新する(本が削除されていれば何もしない)。同じ本に `pending` / `running` の要約ジョブがあれば 409。本の詳細は直近の要約ジョブの状態とエラーを返す。メモが 0 件なら API でも拒否する。表示は `MarkdownView` を使う。
+
+- 実装(#254): `backend/focara/ai/reading_summary.py`(kind `reading_summary`)。反映は `jobs.register_apply` で登録し、ジョブを `succeeded` にするのと同じトランザクションで行う。
+  - API: `POST /api/books/{id}/summary`(ジョブ登録。202。メモが 0 件は 422、実行中は 409)。順番待ちのキャンセルは AI ジョブの API を使う。本の詳細は直近のジョブ `summary_job` と、今の要約のもとにしたメモの数 `summary_memo_count` を返す。本を削除すると順番待ちの要約は取り消す。
+  - 制限は `AIRequest(tools=(), isolated=True)`。

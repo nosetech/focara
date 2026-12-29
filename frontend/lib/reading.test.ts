@@ -7,6 +7,7 @@ import {
   chapterTitle,
   deriveDraft,
   digits,
+  memoCount,
   mergeWithNext,
   newBookDraft,
   progressText,
@@ -14,6 +15,9 @@ import {
   remainingText,
   sortChapters,
   splitChapter,
+  summaryFailText,
+  summaryMeta,
+  summaryPhase,
   type Book,
   type BookDraft,
   type BookTask,
@@ -163,6 +167,8 @@ const book: Book = {
   total_pages: 240,
   minutes_per_page: 2,
   project_id: null,
+  summary: null,
+  summary_generated_at: null,
   total_chapters: 8,
   done_chapters: 3,
   done_pages: 92,
@@ -210,4 +216,47 @@ test("進捗・見出し・残りの見積・章の状態", () => {
   );
   assert.equal(chapterTitle("本: はじめに", "本"), "はじめに");
   assert.equal(chapterTitle("改題した章", "本"), "改題した章");
+});
+
+const job = (status: "pending" | "running" | "failed" | "cancelled") => ({
+  id: 1,
+  status,
+  error: null,
+  started_at: null,
+});
+
+test("要約の状態は直近のジョブと保存済みの要約から決める", () => {
+  const phase = (summary: string | null, status?: Parameters<typeof job>[0]) =>
+    summaryPhase({ summary, summary_job: status ? job(status) : null });
+  assert.equal(phase(null), "none");
+  assert.equal(phase("要約"), "done");
+  assert.equal(phase(null, "pending"), "queued");
+  assert.equal(phase("要約", "running"), "running");
+  assert.equal(phase("要約", "failed"), "failed");
+  // 取り消したら、前の表示に戻る
+  assert.equal(phase("要約", "cancelled"), "done");
+  assert.equal(phase(null, "cancelled"), "none");
+});
+
+test("空白だけのメモは数えない", () => {
+  const tasks = [null, "", " \n", "学び"].map((memo) => ({ memo }) as BookTask);
+  assert.equal(memoCount(tasks), 1);
+});
+
+test("要約の失敗は種類ごとに説明する", () => {
+  assert.match(summaryFailText("AIRateLimitError: x"), /利用上限/);
+  assert.match(summaryFailText("AITimeoutError: x"), /時間内/);
+  assert.match(summaryFailText(null), /うまく処理できませんでした/);
+});
+
+test("要約の補足には生成日時とメモの数を出す", () => {
+  const at = new Date(2026, 9, 4, 9, 5).toISOString();
+  assert.equal(
+    summaryMeta({ summary_generated_at: at, summary_memo_count: 3 }),
+    "生成 10/4 09:05 · 3章のメモから",
+  );
+  assert.equal(
+    summaryMeta({ summary_generated_at: at, summary_memo_count: null }),
+    "生成 10/4 09:05",
+  );
 });

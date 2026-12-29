@@ -11,6 +11,8 @@
 - 起動時に running のまま残っているジョブ(前回の異常終了)は failed(中断)にする。
 - 一時ファイルを持つ用途は register_cleanup で後始末を登録する。ジョブが終わったとき
   (成功・失敗・キャンセル・中断)に params を渡して呼ぶ。
+- 成功した結果を DB に反映する用途は register_apply で反映処理を登録する。ハンドラは DB を
+  触らず、反映はジョブを succeeded にするのと同じトランザクションで行う。
 """
 
 from __future__ import annotations
@@ -48,7 +50,11 @@ SAVE_RETRY_SECONDS = 1.0
 # 後始末: ジョブの params を受け取る。複数回呼ばれても問題ないようにする。
 JobCleanup = Callable[[dict[str, Any]], None]
 
+# 反映: 成功したジョブの params と result を受け取り、DB を更新する(commit はしない)。
+JobApply = Callable[[Session, dict[str, Any], dict[str, Any] | None], None]
+
 _handlers: dict[str, JobHandler] = {}
+_applies: dict[str, JobApply] = {}
 _cleanups: dict[str, JobCleanup] = {}
 
 
@@ -59,6 +65,10 @@ def register_handler(kind: str, handler: JobHandler) -> None:
 
 def register_cleanup(kind: str, cleanup: JobCleanup) -> None:
     _cleanups[kind] = cleanup
+
+
+def register_apply(kind: str, apply: JobApply) -> None:
+    _applies[kind] = apply
 
 
 def run_cleanup(kind: str, params: dict[str, Any] | None) -> None:
@@ -228,9 +238,15 @@ class JobRunner:
 
     def _update_running(self, job_id: int, values: dict[str, Any]) -> None:
         with self._session() as session:
-            session.execute(
+            res = session.execute(
                 update(AIJob).where(AIJob.id == job_id, AIJob.status == "running").values(**values)
             )
+            # 中断されたジョブ(running でない)の結果は反映しない
+            if res.rowcount == 1 and values["status"] == "succeeded":
+                job = session.get(AIJob, job_id)
+                apply = _applies.get(job.kind)
+                if apply is not None:
+                    apply(session, job.params or {}, values["result"])
             session.commit()
 
     def _save(self, job_id: int, values: dict[str, Any]) -> None:

@@ -11,11 +11,13 @@ import {
   chapterStatus,
   chapterTitle,
   isFinished,
+  memoCount,
   newBookDraft,
   pageRange,
   plainMemo,
   progressText,
   remainingText,
+  summaryPhase,
   type Book,
   type BookDetail,
   type BookDraft,
@@ -23,6 +25,8 @@ import {
 } from "@/lib/reading";
 import { applySearchResult, applyTocResult } from "@/lib/tocImport";
 import { BookSheet } from "./BookSheet";
+import { SummaryButton, SummaryReason, SummarySection } from "./BookSummary";
+import { useBookSummary } from "./useBookSummary";
 import { useTocImport } from "./useTocImport";
 import { MarkdownView } from "./MarkdownView";
 import { useOrganize } from "./OrganizeContext";
@@ -92,6 +96,7 @@ export function ReadingScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openMemos, setOpenMemos] = useState<ReadonlySet<number>>(new Set());
+  const [sumOpen, setSumOpen] = useState(false);
   const detailSeq = useRef(0);
   const selRef = useRef<number | null>(null);
 
@@ -101,7 +106,13 @@ export function ReadingScreen() {
       if (initial) setDetail({ state: "loading" });
       try {
         const book = await apiFetch<BookDetail>(`/books/${id}`);
-        if (seq === detailSeq.current) setDetail({ state: "ready", book });
+        if (seq !== detailSeq.current) return;
+        setDetail({ state: "ready", book });
+        // 作成中・失敗は、開き直しても分かるように出しておく
+        if (initial)
+          setSumOpen(
+            ["queued", "running", "failed"].includes(summaryPhase(book)),
+          );
       } catch {
         if (seq !== detailSeq.current) return;
         if (initial) setDetail({ state: "error" });
@@ -118,6 +129,7 @@ export function ReadingScreen() {
       setInDetail(true);
       setTaskId(null);
       setOpenMemos(new Set());
+      setSumOpen(false);
       void fetchDetail(id, true);
     },
     [fetchDetail],
@@ -170,6 +182,14 @@ export function ReadingScreen() {
 
   const book = detail.state === "ready" ? detail.book : null;
   const showDetailLevel = !desktop && inDetail && selId !== null;
+  const summary = useBookSummary({
+    book,
+    visibleId: sumOpen && (desktop || inDetail) ? selId : null,
+    onChanged: async (id) => {
+      if (selRef.current === id) await fetchDetail(id, false);
+    },
+    showToast,
+  });
 
   useEffect(() => {
     setScreenSub(load === "ready" && !showDetailLevel ? booksSub(books) : "");
@@ -453,16 +473,24 @@ export function ReadingScreen() {
               <h2>{book.title}</h2>
               <span>{book.author || "著者 未設定"}</span>
             </div>
-            <button
-              type="button"
-              className={styles.delete}
-              aria-label="この本を削除"
-              title="この本を削除"
-              onClick={() => setConfirmDelete(true)}
-            >
-              {svg("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", 16, 1.6)}
-            </button>
+            <div className={styles.actions}>
+              <SummaryButton
+                book={book}
+                open={sumOpen}
+                onToggle={() => setSumOpen((v) => !v)}
+              />
+              <button
+                type="button"
+                className={styles.delete}
+                aria-label="この本を削除"
+                title="この本を削除"
+                onClick={() => setConfirmDelete(true)}
+              >
+                {svg("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", 16, 1.6)}
+              </button>
+            </div>
           </div>
+          <SummaryReason book={book} />
           <dl className={styles.meta}>
             <div>
               <dt>プロジェクト</dt>
@@ -496,6 +524,17 @@ export function ReadingScreen() {
               {bar(book)}
             </div>
           </div>
+          {sumOpen && (
+            <SummarySection
+              book={book}
+              memos={memoCount(book.tasks)}
+              queue={summary.queue}
+              sending={summary.sending}
+              onStart={() => void summary.start(book.id)}
+              onCancel={() => void summary.cancel(book)}
+              onClose={() => setSumOpen(false)}
+            />
+          )}
           <div className={styles.chapterHead}>
             <h3>章のタスク</h3>
             <span>
