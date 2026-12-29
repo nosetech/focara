@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from focara.ai import AIRateLimitError, AIRequest, AIResult
+from focara.ai import AIRateLimitError, AIRequest, AIResult, jobs, reading_summary
 from focara.ai.base import AIProvider
 from focara.ai.jobs import JobRunner
 from focara.api.deps import get_engine
@@ -98,6 +98,9 @@ def test_rejects_second_job_for_same_book(client, engine):
     _summarize(client, book)
     assert client.post(f"/api/books/{book['id']}/summary").status_code == 409
     _summarize(client, other)
+    assert JobRunner(lambda: engine, FakeProvider).claim_next() is not None
+    assert client.post(f"/api/books/{book['id']}/summary").status_code == 409  # 実行中
+    JobRunner(lambda: engine, FakeProvider).recover_interrupted()
     _run(engine, FakeProvider())
     _summarize(client, book)  # 終わった後は再生成できる
 
@@ -156,3 +159,20 @@ def test_delete_book_cancels_pending_and_ignores_running(client, engine):
 
     _run(engine, Deleting())
     assert client.get(f"/api/ai/jobs/{job_id}").json()["status"] == "succeeded"
+
+
+def test_failed_apply_rolls_back(client, engine, monkeypatch):
+    book = _book(client, "メモ")
+    job_id = _summarize(client, book)
+
+    def broken(session, params, result):
+        reading_summary.apply(session, params, result)
+        session.flush()
+        raise RuntimeError("保存に失敗")
+
+    monkeypatch.setitem(jobs._applies, reading_summary.KIND, broken)
+    runner = JobRunner(lambda: engine, FakeProvider, save_retry_seconds=0)
+    runner.execute(runner.claim_next())
+
+    assert client.get(f"/api/ai/jobs/{job_id}").json()["status"] == "failed"
+    assert _get(client, book)["summary"] is None

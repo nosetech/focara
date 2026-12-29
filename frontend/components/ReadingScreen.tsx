@@ -98,25 +98,34 @@ export function ReadingScreen() {
   const [openMemos, setOpenMemos] = useState<ReadonlySet<number>>(new Set());
   const [sumOpen, setSumOpen] = useState(false);
   const detailSeq = useRef(0);
+  /** 本を開いて最初の取得を待っている */
+  const openingRef = useRef(false);
   const selRef = useRef<number | null>(null);
 
   const fetchDetail = useCallback(
     async (id: number, initial: boolean) => {
       const seq = ++detailSeq.current;
-      if (initial) setDetail({ state: "loading" });
+      if (initial) {
+        openingRef.current = true;
+        setDetail({ state: "loading" });
+      }
       try {
         const book = await apiFetch<BookDetail>(`/books/${id}`);
-        if (seq !== detailSeq.current) return;
+        if (seq !== detailSeq.current) return false;
+        openingRef.current = false;
         setDetail({ state: "ready", book });
         // 作成中・失敗は、開き直しても分かるように出しておく
         if (initial)
           setSumOpen(
             ["queued", "running", "failed"].includes(summaryPhase(book)),
           );
+        return true;
       } catch {
-        if (seq !== detailSeq.current) return;
+        if (seq !== detailSeq.current) return false;
+        openingRef.current = false;
         if (initial) setDetail({ state: "error" });
         else showToast({ msg: "更新できませんでした。もう一度お試しください" });
+        return false;
       }
     },
     [showToast],
@@ -186,7 +195,10 @@ export function ReadingScreen() {
     book,
     visibleId: sumOpen && (desktop || inDetail) ? selId : null,
     onChanged: async (id) => {
-      if (selRef.current === id) await fetchDetail(id, false);
+      if (selRef.current !== id) return true;
+      // 開いた直後の取得に割り込むと、要約欄を開く判定が捨てられる
+      if (openingRef.current) return false;
+      return fetchDetail(id, false);
     },
     showToast,
   });
@@ -530,7 +542,7 @@ export function ReadingScreen() {
               memos={memoCount(book.tasks)}
               queue={summary.queue}
               sending={summary.sending}
-              onStart={() => void summary.start(book.id)}
+              onStart={() => void summary.start(book)}
               onCancel={() => void summary.cancel(book)}
               onClose={() => setSumOpen(false)}
             />
