@@ -1,5 +1,6 @@
 """読書の本(親)と章ごとの子タスクの API。子は通常のタスクとして扱う。"""
 
+import threading
 from datetime import datetime
 from typing import Annotated
 
@@ -9,13 +10,17 @@ from sqlalchemy import case, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from focara.ai import jobs, reading_summary
+from focara.api.ai_jobs import JobStatus
 from focara.api.deps import SessionDep
 from focara.api.tasks import TaskOut, ensure_project_open
-from focara.db.models import Book, Task, TaskLog
+from focara.db.models import AIJob, Book, Task, TaskLog
 
 router = APIRouter(prefix="/api/books", tags=["books"])
 
 DEFAULT_MINUTES_PER_PAGE = 2
+# 同じ本の要約の確認と登録の間に、別のリクエストが割り込まないようにする
+_summary_lock = threading.Lock()
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 # SQLite の整数を超える値や、見積があふれる値を拒否する
@@ -93,8 +98,26 @@ class BookTaskOut(TaskOut):
     chapter_order: int | None = None
 
 
+class SummaryJob(BaseModel):
+    """直近の要約ジョブの状態。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: JobStatus
+    error: str | None
+    started_at: datetime | None
+
+
+class SummaryCreated(BaseModel):
+    job_id: int
+
+
 class BookDetail(BookOut):
     tasks: list[BookTaskOut] = []
+    summary_job: SummaryJob | None = None
+    # 今の要約のもとにした章のメモの数
+    summary_memo_count: int | None = None
 
 
 def _progress(session: Session, book_id: int | None = None) -> dict[int, dict[str, int]]:
@@ -133,7 +156,14 @@ def _to_detail(session: Session, book: Book) -> BookDetail:
         select(Task).where(Task.book_id == book.id).order_by(Task.chapter_order, Task.id)
     )
     out = _to_out(book, _progress(session, book.id))
-    return BookDetail(**out.model_dump(), tasks=[BookTaskOut.model_validate(t) for t in tasks])
+    latest = reading_summary.latest_job(session, book.id)
+    used = reading_summary.latest_job(session, book.id, "succeeded")
+    return BookDetail(
+        **out.model_dump(),
+        tasks=[BookTaskOut.model_validate(t) for t in tasks],
+        summary_job=None if latest is None else SummaryJob.model_validate(latest),
+        summary_memo_count=None if used is None else len(used.params["chapters"]),
+    )
 
 
 def _get_or_404(session: Session, book_id: int) -> Book:
@@ -219,9 +249,32 @@ def update_book(book_id: int, body: BookUpdate, session: SessionDep) -> BookDeta
     return _to_detail(session, book)
 
 
+@router.post("/{book_id}/summary", response_model=SummaryCreated, status_code=202)
+def create_summary(book_id: int, session: SessionDep) -> SummaryCreated:
+    """章のメモを1ページにまとめる要約ジョブを登録する。読了前でも実行できる。"""
+    with _summary_lock:
+        book = _get_or_404(session, book_id)
+        latest = reading_summary.latest_job(session, book.id)
+        if latest is not None and latest.status in ("pending", "running"):
+            raise HTTPException(409, "この本の要約は、すでに作成中です")
+        try:
+            job = reading_summary.enqueue(session, book)
+        except reading_summary.NoMemoError as e:
+            raise HTTPException(422, str(e)) from e
+        return SummaryCreated(job_id=job.id)
+
+
 @router.delete("/{book_id}", status_code=204)
 def delete_book(book_id: int, session: SessionDep) -> Response:
     """削除: 完了していない子は予定日にかかわらず削除し、完了済みは book_id=NULL で残す。"""
+    book = _get_or_404(session, book_id)
+    # 順番待ちの要約は実行しても使い道が無いので取り消す
+    for job_id in session.scalars(
+        reading_summary.jobs_of(book.id)
+        .with_only_columns(AIJob.id)
+        .where(AIJob.status == "pending")
+    ).all():
+        jobs.cancel(session, job_id)
     book = _get_or_404(session, book_id)
     open_tasks = session.scalars(
         select(Task).where(Task.book_id == book.id, Task.status != "done")

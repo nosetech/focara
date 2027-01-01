@@ -10,6 +10,8 @@ export interface Book {
   total_pages: number | null;
   minutes_per_page: number;
   project_id: number | null;
+  summary: string | null;
+  summary_generated_at: string | null;
   total_chapters: number;
   done_chapters: number;
   done_pages: number;
@@ -27,8 +29,17 @@ export interface BookTask {
   page_end: number | null;
 }
 
+export interface SummaryJob {
+  id: number;
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled";
+  error: string | null;
+  started_at: string | null;
+}
+
 export interface BookDetail extends Book {
   tasks: BookTask[];
+  summary_job: SummaryJob | null;
+  summary_memo_count: number | null;
 }
 
 export const DEFAULT_MINUTES_PER_PAGE = 2;
@@ -107,6 +118,50 @@ export const plainMemo = (md: string) =>
     )
     .filter(Boolean)
     .join(" / ");
+
+/* ---- 要約 ---- */
+
+export type SummaryPhase = "none" | "queued" | "running" | "done" | "failed";
+
+export function summaryPhase(
+  b: Pick<BookDetail, "summary" | "summary_job">,
+): SummaryPhase {
+  const status = b.summary_job?.status;
+  if (status === "pending") return "queued";
+  if (status === "running") return "running";
+  if (status === "failed") return "failed";
+  // キャンセルは、取り消す前の状態に戻す
+  return b.summary ? "done" : "none";
+}
+
+export const memoCount = (tasks: readonly BookTask[]) =>
+  tasks.filter((t) => t.memo?.trim()).length;
+
+export function summaryFailText(error: string | null): string {
+  if (error?.startsWith("AIRateLimitError"))
+    return "AIの利用上限に達しました。しばらく時間をおいてから再試行してください。";
+  if (error?.startsWith("AITimeoutError"))
+    return "時間内に終わりませんでした。混み合っている可能性があります。もう一度お試しください。";
+  return "うまく処理できませんでした。もう一度お試しください。";
+}
+
+/** 生成日時 "M/D HH:mm"(端末の時刻) */
+export function summaryDate(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const summaryMeta = (
+  b: Pick<BookDetail, "summary_generated_at" | "summary_memo_count">,
+) =>
+  [
+    `生成 ${summaryDate(b.summary_generated_at)}`,
+    b.summary_memo_count ? `${b.summary_memo_count}章のメモから` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /* ---- 登録・確認シート ---- */
 

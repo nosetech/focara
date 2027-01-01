@@ -1,0 +1,316 @@
+/* 値は issue-248-reading.dc.html に合わせる */
+.toggle {
+  flex: none;
+  height: 38px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.toggle svg {
+  color: var(--accent);
+}
+
+.toggle small {
+  font-size: 11px;
+  color: var(--ink2);
+}
+
+.toggle:hover:not(:disabled) {
+  border-color: var(--ink3);
+}
+
+.toggle[aria-expanded="true"] {
+  border-color: var(--ink3);
+  background: var(--sunk);
+}
+
+.toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.reason {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.reason svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.section {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.section button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.head h3 {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.head button {
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lead {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.lead span,
+.elapsed {
+  font-family: var(--font-mono), monospace;
+}
+
+.section .primary {
+  flex: none;
+  align-self: flex-start;
+  height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.queued,
+.failed {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+
+.queued {
+  align-items: center;
+  background: var(--sunk);
+}
+
+.failed {
+  gap: 10px;
+  border: 1px solid var(--danger);
+}
+
+.queued > svg,
+.failed > svg {
+  flex: none;
+  color: var(--ink2);
+}
+
+.failed > svg {
+  margin-top: 3px;
+  color: var(--danger);
+}
+
+.queued > div,
+.failed > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.queued strong,
+.failed strong,
+.runHead strong {
+  font-size: 13px;
+}
+
+.queued span {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.failed span {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.queued button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.section .failed .primary {
+  align-self: flex-start;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+
+.running {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.running p {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+}
+
+.runHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.runHead strong {
+  flex: 1;
+}
+
+.spin {
+  flex: none;
+  display: flex;
+  color: var(--accent);
+  animation: spin 1s linear infinite;
+}
+
+.elapsed {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.skeleton i {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--sunk);
+}
+
+.skeleton i:first-child,
+.skeleton i:nth-child(5) {
+  height: 14px;
+}
+
+.skeleton i:nth-child(5) {
+  margin-top: 6px;
+}
+
+.note {
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.text {
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink2);
+  text-wrap: pretty;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.foot span {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.foot button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .skeleton {
+    animation: none;
+  }
+}
