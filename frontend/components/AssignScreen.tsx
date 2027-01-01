@@ -387,10 +387,15 @@ function AssignScreenBody({ date }: { date: Date }) {
           <div className={styles.title}>
             {t.title}
             {t.habit_id != null && <HabitBadge />}
-            {t.book_id != null && <ReadingBadge />}
           </div>
         </div>
         <div className={styles.meta}>
+          {t.book_id != null && (
+            // 完了の取り消し線がバッジの文字に及ばないように、1段包む
+            <span>
+              <ReadingBadge />
+            </span>
+          )}
           {key === "none" && isCandidate(t) && t.day_type && (
             <span className={styles.tag} title="曜日種別">
               {DAY_TYPE_LABEL[t.day_type]}

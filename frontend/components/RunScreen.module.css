@@ -1376,10 +1376,10 @@
 }
 
 /* 読書の子は、長いタイトルを省略してもバッジが残るようにする */
-.upTitle[data-reading],
-.flowTitle[data-reading] {
+.upTitle[data-reading] {
   display: flex;
   align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 

@@ -1010,20 +1010,11 @@ function Flow({
                   onClick={() => onOpenDetail(t.id)}
                 >
                   <span className={styles.flowMark} />
-                  <span
-                    className={styles.flowTitle}
-                    data-reading={t.book_id != null ? "" : undefined}
-                  >
-                    {t.book_id != null ? (
-                      <>
-                        <span className={styles.titleText}>{t.title}</span>
-                        <ReadingBadge variant="list" />
-                      </>
-                    ) : (
-                      t.title
-                    )}
+                  <span className={styles.flowTitle}>
+                    {t.title}
                     {t.habit_id != null && <HabitBadge icon />}
                   </span>
+                  {t.book_id != null && <ReadingBadge variant="list" />}
                   {t.fixed_at && (
                     <span
                       className={styles.flowTime}
