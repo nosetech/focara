@@ -42,6 +42,7 @@ import { TaskDetail } from "./TaskDetail";
 import { Toast, type ToastMessage } from "./Toast";
 import { ErrorState, LoadingState } from "./StateView";
 import { HabitBadge } from "./HabitBadge";
+import { ReadingBadge } from "./ReadingBadge";
 import { TagChips } from "./TagChips";
 import { RunProperties, type RunPropertiesHandle } from "./RunProperties";
 import { useShell } from "./ShellContext";
@@ -688,8 +689,18 @@ function Ready({
         className={styles.upRow}
         style={{ opacity: t === shown[0] ? 0.82 : 0.46 }}
       >
-        <span className={styles.upTitle}>
-          {t.title}
+        <span
+          className={styles.upTitle}
+          data-reading={t.book_id != null ? "" : undefined}
+        >
+          {t.book_id != null ? (
+            <>
+              <span className={styles.titleText}>{t.title}</span>
+              <ReadingBadge variant="list" />
+            </>
+          ) : (
+            t.title
+          )}
           {t.habit_id != null && <HabitBadge icon />}
         </span>
         {t.fixed_at && (
@@ -797,6 +808,7 @@ function Ready({
               </>
             )}
             {cur.habit_id != null && <HabitBadge />}
+            {reading && <ReadingBadge variant="card" />}
           </div>
           <h1 className={styles.title}>{cur.title}</h1>
           <div className={styles.chips}>
@@ -998,8 +1010,18 @@ function Flow({
                   onClick={() => onOpenDetail(t.id)}
                 >
                   <span className={styles.flowMark} />
-                  <span className={styles.flowTitle}>
-                    {t.title}
+                  <span
+                    className={styles.flowTitle}
+                    data-reading={t.book_id != null ? "" : undefined}
+                  >
+                    {t.book_id != null ? (
+                      <>
+                        <span className={styles.titleText}>{t.title}</span>
+                        <ReadingBadge variant="list" />
+                      </>
+                    ) : (
+                      t.title
+                    )}
                     {t.habit_id != null && <HabitBadge icon />}
                   </span>
                   {t.fixed_at && (

@@ -65,6 +65,7 @@ frontend(`frontend/` で実行。npm):
     - `feature/issue-248-book-sheet.dc.html`: 本の登録・確認シート(手入力 / 目次の写真 / ネット検索)
     - `feature/issue-248-task-detail.dc.html`: 読書の子タスク詳細(本への導線)
     - `feature/issue-248-run.dc.html`: 実行画面のメモ入力欄とページ範囲
+    - `feature/issue-258-organize.dc.html`: 整理画面(3枠割り当て・カレンダー)の読書バッジ
 - 仕様(`docs/requirements.md`、`docs/design-prompt-ui.md`)とデザインに齟齬がある場合は、勝手にどちらかに寄せず、issueで確認する。
 - デザイン内の配色トークン(`--bg` `--surface` `--ink` `--accent` 等)、書体(Zen Kaku Gothic New / IBM Plex Mono)、ライト・ダークの切替(`data-theme`)を踏襲する。
 - 横スワイプで後回し・タップで詳細・FABでクイック追加といった操作と、各状態(空 / 読み込み中 / エラー)の表示を実装から落とさない。

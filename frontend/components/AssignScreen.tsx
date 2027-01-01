@@ -41,6 +41,7 @@ import { useTaskDetailSync } from "./useTaskDetailSync";
 import { OrganizeError, OrganizeLoading } from "./OrganizeStates";
 import { TASK_ADDED_EVENT } from "./QuickAdd";
 import { HabitBadge } from "./HabitBadge";
+import { ReadingBadge } from "./ReadingBadge";
 import styles from "./AssignScreen.module.css";
 
 type Load = "loading" | "error" | "ready";
@@ -386,6 +387,7 @@ function AssignScreenBody({ date }: { date: Date }) {
           <div className={styles.title}>
             {t.title}
             {t.habit_id != null && <HabitBadge />}
+            {t.book_id != null && <ReadingBadge />}
           </div>
         </div>
         <div className={styles.meta}>
