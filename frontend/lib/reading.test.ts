@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addChapter,
+  addSection,
   booksSub,
   chapterStatus,
   chapterTitle,
   deriveDraft,
+  draftUnit,
+  groupTasks,
   digits,
   memoCount,
   mergeWithNext,
@@ -13,8 +16,12 @@ import {
   progressText,
   registerBody,
   remainingText,
+  removeChapter,
+  sectionTitle,
   sortChapters,
   splitChapter,
+  switchUnit,
+  updateChapter,
   summaryFailText,
   summaryMeta,
   summaryPhase,
@@ -152,7 +159,7 @@ test("登録の本文は空欄を null にし、自動の終了ページを含�
   assert.equal(body.author, null);
   assert.equal(body.minutes_per_page, null);
   assert.deepEqual(body.chapters, [
-    { title: "章1", page_start: 1, page_end: 12 },
+    { title: "章1", chapter_title: null, page_start: 1, page_end: 12 },
   ]);
 });
 
@@ -172,6 +179,7 @@ const book: Book = {
   total_chapters: 8,
   done_chapters: 3,
   done_pages: 92,
+  has_sections: false,
 };
 
 const task = (extra: Partial<BookTask>): BookTask => ({
@@ -184,6 +192,7 @@ const task = (extra: Partial<BookTask>): BookTask => ({
   time_slot: null,
   page_start: 1,
   page_end: 15,
+  chapter_title: null,
   ...extra,
 });
 
@@ -252,11 +261,132 @@ test("要約の失敗は種類ごとに説明する", () => {
 test("要約の補足には生成日時とメモの数を出す", () => {
   const at = new Date(2026, 9, 4, 9, 5).toISOString();
   assert.equal(
-    summaryMeta({ summary_generated_at: at, summary_memo_count: 3 }),
+    summaryMeta({
+      summary_generated_at: at,
+      summary_memo_count: 3,
+      has_sections: false,
+    }),
     "生成 10/4 09:05 · 3章のメモから",
   );
   assert.equal(
-    summaryMeta({ summary_generated_at: at, summary_memo_count: null }),
+    summaryMeta({
+      summary_generated_at: at,
+      summary_memo_count: null,
+      has_sections: false,
+    }),
     "生成 10/4 09:05",
+  );
+});
+
+// はじめに / 第1章(節3つ。後ろの2つは同じページ) / おわりに
+const sectioned = () =>
+  draft(
+    [
+      ch(1, "1"),
+      ch(2, "10", {
+        sections: [ch(3, ""), ch(4, "30"), ch(5, "30")],
+      }),
+      ch(6, "61"),
+    ],
+    { unit: "section" },
+  );
+
+test("節の単位: 最初の節は章の開始から、終了は次の項目の開始 − 1", () => {
+  const r = deriveDraft(sectioned());
+  assert.deepEqual(
+    r.rows.map((x) => [x.kind, x.start, x.end]),
+    [
+      ["solo", 1, 9],
+      ["section", 10, 29],
+      ["section", 30, 30],
+      ["section", 30, 60],
+      ["solo", 61, 100],
+    ],
+  );
+  // 同じページは1回だけ数える
+  assert.equal(r.pageSum, 100);
+  assert.equal(r.reason, "");
+  assert.deepEqual(
+    registerBody(sectioned()).chapters.map((c) => [c.title, c.chapter_title]),
+    [
+      ["章1", null],
+      ["章3", "章2"],
+      ["章4", "章2"],
+      ["章5", "章2"],
+      ["章6", null],
+    ],
+  );
+});
+
+test("章ごとの単位は節を保持したまま、章だけを登録する", () => {
+  const d = switchUnit(sectioned(), "chapter");
+  assert.deepEqual(ranges(d), [
+    [1, 9],
+    [10, 60],
+    [61, 100],
+  ]);
+  assert.equal(d.chapters[1].sections?.length, 3);
+  assert.equal(deriveDraft(switchUnit(d, "section")).rows.length, 5);
+});
+
+test("単位を切り替えると、その単位で編集した内容は戻る", () => {
+  const d = removeChapter(updateChapter(sectioned(), 4, { title: "改" }), 5);
+  assert.equal(d.dirty, true);
+  const back = switchUnit(d, "chapter");
+  assert.deepEqual(back.chapters, sectioned().chapters);
+  assert.equal(back.dirty, false);
+});
+
+test("節の結合は同じ章の中だけ、分割は節を増やす", () => {
+  const d = sectioned();
+  assert.equal(mergeWithNext(d, 5), d);
+  // 次の節も p.30 から始まるので、自動の終了は p.29
+  assert.deepEqual(ranges(mergeWithNext(d, 3))[1], [10, 29]);
+  assert.deepEqual(ranges(splitChapter(d, 3, 20)).slice(1, 3), [
+    [10, 19],
+    [20, 29],
+  ]);
+});
+
+test("節を足すとセクションごとになり、節がなくなると章ごとに戻る", () => {
+  const d = draft([ch(1, "1"), ch(2, "40", { end: "50", endAuto: false })]);
+  assert.equal(draftUnit(d), "chapter");
+  const added = addSection(d, 2);
+  assert.equal(draftUnit(added), "section");
+  // 最初の節は章と同じ範囲
+  assert.deepEqual(ranges(added), [
+    [1, 39],
+    [40, 50],
+  ]);
+  assert.match(deriveDraft(added).reason, /タイトルが空/);
+  const key = added.chapters[1].sections![0].key;
+  assert.equal(draftUnit(removeChapter(added, key)), "chapter");
+});
+
+test("節のある章は、章のタイトルも必要", () => {
+  const d = updateChapter(sectioned(), 2, { title: "", touched: true });
+  assert.equal(deriveDraft(d).headErrors.size, 1);
+  assert.match(deriveDraft(d).reason, /タイトルが空/);
+});
+
+test("タスクは章ごとにまとめる", () => {
+  const groups = groupTasks([
+    task({ id: 1 }),
+    task({ id: 2, chapter_title: "第1章", title: "本: 第1章 / 節A" }),
+    task({ id: 3, chapter_title: "第1章", title: "本: 第1章 / 節B" }),
+    task({ id: 4 }),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.no, g.chapter, g.tasks.length]),
+    [
+      [1, null, 1],
+      [2, "第1章", 2],
+      [3, null, 1],
+    ],
+  );
+  assert.equal(sectionTitle(groups[1].tasks[0], "本"), "節A");
+  assert.equal(
+    progressText({ ...book, has_sections: true }),
+    "3 / 8件・92 / 240ページ",
   );
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/lib/api";
 import { formatEstimate } from "@/lib/inbox";
@@ -10,6 +10,8 @@ import {
   chapterRatio,
   chapterStatus,
   chapterTitle,
+  countUnit,
+  groupTasks,
   isFinished,
   memoCount,
   newBookDraft,
@@ -17,11 +19,13 @@ import {
   plainMemo,
   progressText,
   remainingText,
+  sectionTitle,
   summaryPhase,
   type Book,
   type BookDetail,
   type BookDraft,
   type BookTask,
+  type TaskGroup,
 } from "@/lib/reading";
 import { applySearchResult, applyTocResult } from "@/lib/tocImport";
 import { BookSheet } from "./BookSheet";
@@ -256,7 +260,7 @@ export function ReadingScreen() {
       refreshCounts();
       showToast({
         msg: done
-          ? `「${book.title}」を削除しました · 完了した${done}章は記録に残っています`
+          ? `「${book.title}」を削除しました · 完了した${done}${countUnit(book)}は記録に残っています`
           : `「${book.title}」を削除しました`,
       });
     } catch {
@@ -270,9 +274,18 @@ export function ReadingScreen() {
   const projectName = (id: number | null) =>
     projects.find((p) => p.id === id)?.name ?? "";
 
-  const chapter = (b: BookDetail, t: BookTask, i: number) => {
+  /** section は節のタスク(章の見出しの下に字下げして出す) */
+  const chapter = (
+    b: BookDetail,
+    t: BookTask,
+    no: string,
+    section: boolean,
+  ) => {
     const done = t.status === "done";
-    const title = chapterTitle(t.title, b.title);
+    const title = section
+      ? sectionTitle(t, b.title)
+      : chapterTitle(t.title, b.title);
+    const label = chapterTitle(t.title, b.title);
     const open = openMemos.has(t.id);
     const memo = t.memo?.trim() ?? "";
     const range = pageRange(t.page_start, t.page_end);
@@ -281,6 +294,7 @@ export function ReadingScreen() {
       <li
         key={t.id}
         className={styles.chapter}
+        data-section={section ? "" : undefined}
         data-done={done ? "" : undefined}
         data-selected={taskId === t.id ? "" : undefined}
       >
@@ -295,13 +309,13 @@ export function ReadingScreen() {
           <button
             type="button"
             className={styles.chOpen}
-            aria-label={`${title}のタスク詳細を開く（${range}、${status}）`}
+            aria-label={`${label}のタスク詳細を開く（${range}、${status}）`}
             onClick={() => {
               setRegOpen(false);
               setTaskId(t.id);
             }}
           >
-            <span className={styles.no}>{String(i + 1).padStart(2, "0")}</span>
+            <span className={styles.no}>{no}</span>
             <span className={styles.chName}>{title}</span>
             {svg("M9 6l6 6-6 6", 14)}
           </button>
@@ -348,6 +362,36 @@ export function ReadingScreen() {
           )}
         </div>
       </li>
+    );
+  };
+
+  /** 節のある章は見出しと節の行、ほかは章の行 */
+  const group = (b: BookDetail, g: TaskGroup) => {
+    const no = String(g.no).padStart(2, "0");
+    if (!g.chapter) return chapter(b, g.tasks[0], no, false);
+    const start = g.tasks[0].page_start;
+    const end = g.tasks[g.tasks.length - 1].page_end;
+    const done = g.tasks.filter((t) => t.status === "done").length;
+    return (
+      <Fragment key={`group-${g.tasks[0].id}`}>
+        <li className={styles.groupHead}>
+          <span className={styles.no}>{no}</span>
+          <h4>{g.chapter}</h4>
+          <span className={styles.groupMeta}>
+            <span className={styles.mono}>{pageRange(start, end)}</span>
+            <span aria-label={`${g.tasks.length}件中 ${done}件完了`}>
+              完了{" "}
+              <span
+                className={styles.mono}
+                data-rest={done < g.tasks.length ? "" : undefined}
+              >
+                {done} / {g.tasks.length}
+              </span>
+            </span>
+          </span>
+        </li>
+        {g.tasks.map((t, i) => chapter(b, t, `${g.no}.${i + 1}`, true))}
+      </Fragment>
     );
   };
 
@@ -548,13 +592,14 @@ export function ReadingScreen() {
             />
           )}
           <div className={styles.chapterHead}>
-            <h3>章のタスク</h3>
+            <h3>{book.has_sections ? "読書のタスク" : "章のタスク"}</h3>
             <span>
-              <b>{book.tasks.length}</b>章 · 章順
+              <b>{book.tasks.length}</b>
+              {countUnit(book)} · 章順
             </span>
           </div>
           <ol className={styles.chapters}>
-            {book.tasks.map((t, i) => chapter(book, t, i))}
+            {groupTasks(book.tasks).map((g) => group(book, g))}
           </ol>
         </div>
       )}
@@ -584,7 +629,7 @@ export function ReadingScreen() {
         void fetchBooks(false);
         refreshCounts();
         showToast({
-          msg: `「${created.title}」を登録し、${created.tasks.length}章のタスクを作りました`,
+          msg: `「${created.title}」を登録し、${created.tasks.length}${countUnit(created)}のタスクを作りました`,
         });
       }}
     />
@@ -662,10 +707,12 @@ function DeleteDialog({
         </p>
         <div className={styles.dialogCounts}>
           <span>
-            削除される未完了 <b>{book.tasks.length - done}</b>章
+            削除される未完了 <b>{book.tasks.length - done}</b>
+            {countUnit(book)}
           </span>
           <span>
-            残る完了 <b>{done}</b>章
+            残る完了 <b>{done}</b>
+            {countUnit(book)}
           </span>
         </div>
         <div className={styles.dialogActions}>

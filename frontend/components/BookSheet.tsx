@@ -5,17 +5,24 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { formatEstimate } from "@/lib/inbox";
 import {
   addChapter,
+  addSection,
   deriveDraft,
+  draftUnit,
+  hasSections,
   mergeWithNext,
   registerBody,
   removeChapter,
   sortChapters,
+  sortSections,
   splitChapter,
   splitRange,
+  switchUnit,
   updateChapter,
   type BookDetail,
   type BookDraft,
+  type ChapterDraft,
   type ChapterRow,
+  type Unit,
 } from "@/lib/reading";
 import { BOOK_ICON } from "./BookIcon";
 import { BookPhoto, BookSearch, TocStatus } from "./BookPhoto";
@@ -40,6 +47,14 @@ const icon = (d: string, size = 14, width = 1.8) => (
     <path d={d} />
   </svg>
 );
+
+const UNIT_NAMES: Record<Unit, string> = {
+  chapter: "章ごと",
+  section: "セクションごと",
+};
+
+const ADD_SECTION_ICON = "M8 6h12M8 12h12M8 18h12M4 6v12";
+const DELETE_ICON = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13";
 
 const METHODS: { key: BookMethod; label: string; path: string }[] = [
   {
@@ -90,8 +105,13 @@ export function BookSheet({
   const [split, setSplit] = useState<{ key: number; page: string } | null>(
     null,
   );
+  /** 編集を取り消すことを確認してから切り替える単位 */
+  const [confirmUnit, setConfirmUnit] = useState<Unit | null>(null);
   const result = deriveDraft(draft);
   const { rows } = result;
+  const unit = draftUnit(draft);
+  const bySection = unit === "section";
+  const sectionCount = rows.filter((r) => r.kind === "section").length;
   const blocked = saving || toc.busy || result.reason !== "";
   const { method, busy } = toc;
   const read =
@@ -176,9 +196,145 @@ export function BookSheet({
     </div>
   );
 
-  const chapter = (row: ChapterRow, i: number) => {
+  const closeRowUi = () => {
+    setMenuFor(null);
+    setSplit(null);
+  };
+
+  const changeUnit = (next: Unit) => {
+    closeRowUi();
+    if (next === unit) return;
+    if (draft.dirty) setConfirmUnit(next);
+    else onDraft(switchUnit(draft, next));
+  };
+
+  const addTo = (chapter: number) => {
+    setAdded(draft.nextKey);
+    onDraft(addSection(draft, chapter));
+  };
+
+  /** 行の「…」とメニュー。items は menuitem のボタン */
+  const menu = (
+    key: number,
+    name: string,
+    label: string,
+    items: {
+      text: string;
+      path: string;
+      run: () => void;
+      disabled?: boolean;
+      danger?: boolean;
+    }[],
+  ) => (
+    <div className={own.menuWrap}>
+      <button
+        type="button"
+        className={own.menuButton}
+        aria-label={`「${name}」の操作`}
+        aria-haspopup="menu"
+        aria-expanded={menuFor === key}
+        onClick={() => setMenuFor(menuFor === key ? null : key)}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <circle cx="6" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="18" cy="12" r="1.6" />
+        </svg>
+      </button>
+      {menuFor === key && (
+        <div role="menu" aria-label={label} className={own.menu}>
+          {items.map((item) => (
+            <button
+              key={item.text}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              data-danger={item.danger ? "" : undefined}
+              onClick={() => {
+                setMenuFor(null);
+                item.run();
+              }}
+            >
+              {icon(item.path)}
+              {item.text}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const titleInput = (
+    c: ChapterDraft,
+    opts: { label: string; placeholder: string; bad: boolean; bold?: boolean },
+  ) => (
+    <input
+      className={`${own.cell} ${own.chTitle}`}
+      data-bold={opts.bold ? "" : undefined}
+      value={c.title}
+      aria-label={opts.label}
+      autoFocus={added === c.key}
+      aria-invalid={opts.bad || undefined}
+      placeholder={opts.placeholder}
+      autoComplete="off"
+      onChange={(e) =>
+        onDraft(
+          updateChapter(draft, c.key, {
+            title: e.target.value,
+            touched: true,
+          }),
+        )
+      }
+    />
+  );
+
+  const startInput = (
+    c: ChapterDraft,
+    name: string,
+    bad: boolean,
+    onBlur: () => void,
+  ) => (
+    <NumberInput
+      className={`${own.cell} ${own.page}`}
+      value={c.start}
+      placeholder="—"
+      aria-label={`${name}の開始ページ`}
+      aria-invalid={bad || undefined}
+      onValue={(v) => onDraft(updateChapter(draft, c.key, { start: v }))}
+      onBlur={onBlur}
+    />
+  );
+
+  const warnLine = (row: ChapterRow) => (
+    <>
+      {row.error && (
+        <div className={own.error} role="alert">
+          <WarnIcon />
+          {row.error}
+        </div>
+      )}
+      {!row.error && row.estimate === null && (
+        <div className={own.warn}>
+          <WarnIcon />
+          ページを入力すると見積が出ます
+        </div>
+      )}
+    </>
+  );
+
+  /** 子タスク1件になる行(章ごとの章、節、節のない章) */
+  const itemRow = (row: ChapterRow, i: number) => {
     const c = row.draft;
-    const name = c.title || `${i + 1}番目の章`;
+    const section = row.kind === "section";
+    const noun = section ? "節" : "章";
+    const name =
+      c.title || (row.kind === "chapter" ? `${i + 1}番目の章` : noun);
     const range = splitRange(row);
     const splitting = split?.key === c.key;
     const page = splitting ? Number(split.page) : 0;
@@ -189,43 +345,75 @@ export function BookSheet({
       onDraft(splitChapter(draft, c.key, page));
       setSplit(null);
     };
-    const act = (fn: () => void) => () => {
-      setMenuFor(null);
-      fn();
+    const isLastRow = i === rows.length - 1;
+    const addItem = {
+      text: "節を追加",
+      path: ADD_SECTION_ICON,
+      run: () => addTo(c.key),
     };
+    const deleteItem = (text: string) => ({
+      text,
+      path: DELETE_ICON,
+      danger: true,
+      run: () => onDraft(removeChapter(draft, c.key)),
+    });
+    const editItems = [
+      {
+        text: `次の${noun}と結合`,
+        path: "M7 5v4a3 3 0 0 0 3 3h4a3 3 0 0 1 3 3v4M7 19v-4",
+        disabled: row.last,
+        run: () => onDraft(mergeWithNext(draft, c.key)),
+      },
+      {
+        text: "分割…",
+        path: "M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4",
+        disabled: !range,
+        run: () => {
+          if (range && row.start !== null)
+            setSplit({
+              key: c.key,
+              page: String(
+                Math.max(
+                  range.min,
+                  Math.round((range.min - 1 + range.max) / 2),
+                ),
+              ),
+            });
+        },
+      },
+    ];
     return (
-      <div key={c.key} className={own.row}>
+      <div key={c.key} className={own.row} data-kind={row.kind}>
         <div className={own.rowMain}>
-          <input
-            className={`${own.cell} ${own.chTitle}`}
-            value={c.title}
-            aria-label={`${i + 1}番目の章のタイトル`}
-            autoFocus={added === c.key}
-            aria-invalid={row.errorField === "title" || undefined}
-            placeholder="章タイトル"
-            autoComplete="off"
-            onChange={(e) =>
-              onDraft(
-                updateChapter(draft, c.key, {
-                  title: e.target.value,
-                  touched: true,
-                }),
-              )
-            }
-          />
+          {titleInput(c, {
+            label: section
+              ? `「${row.chapter.title || "章"}」の節のタイトル`
+              : `${i + 1}番目の章のタイトル`,
+            placeholder: `${noun}タイトル`,
+            bad: row.errorField === "title",
+            bold: row.kind === "solo",
+          })}
           <div className={own.pages}>
             <span className={own.p}>p.</span>
-            <NumberInput
-              className={`${own.cell} ${own.page}`}
-              value={c.start}
-              placeholder="—"
-              aria-label={`${name}の開始ページ`}
-              aria-invalid={row.errorField === "start" || undefined}
-              onValue={(v) =>
-                onDraft(updateChapter(draft, c.key, { start: v }))
-              }
-              onBlur={() => onDraft(sortChapters(draft))}
-            />
+            {row.first ? (
+              <span
+                className={`${own.page} ${own.fixedStart}`}
+                role="text"
+                aria-label={`${name}の開始ページ ${c.start || "未入力"}（章の開始ページから）`}
+                title="章の開始ページから（章の見出しで変更できます）"
+                data-bad={row.errorField === "start" ? "" : undefined}
+              >
+                {c.start || "—"}
+              </span>
+            ) : (
+              startInput(c, name, row.errorField === "start", () =>
+                onDraft(
+                  section
+                    ? sortSections(draft, row.chapter.key)
+                    : sortChapters(draft),
+                ),
+              )
+            )}
             <span className={own.dash} aria-hidden="true">
               –
             </span>
@@ -238,11 +426,15 @@ export function BookSheet({
               aria-invalid={row.errorField === "end" || undefined}
               title={
                 row.auto
-                  ? i === rows.length - 1
+                  ? isLastRow
                     ? "自動: 総ページ数"
-                    : "自動: 直後の章の開始ページ − 1"
-                  : c.endAuto && row.start !== null && i < rows.length - 1
-                    ? "直後の章の開始ページが分かると自動で入ります"
+                    : bySection
+                      ? "自動: 次の項目の開始ページ − 1"
+                      : "自動: 直後の章の開始ページ − 1"
+                  : c.endAuto && row.start !== null && !isLastRow
+                    ? bySection
+                      ? "次の項目の開始ページが分かると自動で入ります"
+                      : "直後の章の開始ページが分かると自動で入ります"
                     : undefined
               }
               onValue={(v) =>
@@ -263,71 +455,27 @@ export function BookSheet({
               {row.estimate === null ? "—" : formatEstimate(row.estimate)}
             </span>
           </div>
-          <div className={own.menuWrap}>
-            <button
-              type="button"
-              className={own.menuButton}
-              aria-label={`「${name}」の操作`}
-              aria-haspopup="menu"
-              aria-expanded={menuFor === c.key}
-              onClick={() => setMenuFor(menuFor === c.key ? null : c.key)}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <circle cx="6" cy="12" r="1.6" />
-                <circle cx="12" cy="12" r="1.6" />
-                <circle cx="18" cy="12" r="1.6" />
-              </svg>
-            </button>
-            {menuFor === c.key && (
-              <div role="menu" aria-label="章の操作" className={own.menu}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={i === rows.length - 1}
-                  onClick={act(() => onDraft(mergeWithNext(draft, c.key)))}
-                >
-                  {icon("M7 5v4a3 3 0 0 0 3 3h4a3 3 0 0 1 3 3v4M7 19v-4")}
-                  次の章と結合
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!range}
-                  onClick={act(() => {
-                    if (range && row.start !== null)
-                      setSplit({
-                        key: c.key,
-                        page: String(
-                          Math.max(
-                            range.min,
-                            Math.round((range.min - 1 + range.max) / 2),
-                          ),
-                        ),
-                      });
-                  })}
-                >
-                  {icon("M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4")}
-                  分割…
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-danger=""
-                  onClick={act(() => onDraft(removeChapter(draft, c.key)))}
-                >
-                  {icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", 14, 1.6)}
-                  削除
-                </button>
-              </div>
-            )}
-          </div>
+          {menu(
+            c.key,
+            name,
+            `${noun}の操作`,
+            row.kind === "solo"
+              ? [addItem, deleteItem("章を削除")]
+              : section
+                ? [...editItems, deleteItem("削除")]
+                : [...editItems, addItem, deleteItem("削除")],
+          )}
         </div>
+        {row.first && (
+          <div className={own.rowNote}>
+            開始ページは章の開始ページから（章の見出しで変更できます）
+          </div>
+        )}
+        {row.kind === "solo" && (
+          <div className={own.rowNote}>
+            節なし · この章のまま1件のタスクになります
+          </div>
+        )}
         {splitting && (
           <div className={own.split}>
             <label htmlFor={`split-${c.key}`}>分割するページ p.</label>
@@ -342,7 +490,7 @@ export function BookSheet({
                 if (e.key === "Escape") setSplit(null);
               }}
             />
-            <span>から後ろを新しい章にする</span>
+            <span>から後ろを新しい{noun}にする</span>
             <div className={own.splitActions}>
               <button type="button" onClick={() => setSplit(null)}>
                 キャンセル
@@ -365,18 +513,108 @@ export function BookSheet({
             )}
           </div>
         )}
-        {row.error && (
-          <div className={own.error} role="alert">
-            <WarnIcon />
-            {row.error}
+        {warnLine(row)}
+      </div>
+    );
+  };
+
+  /** 節のある章: 章の見出しと、字下げした節の行 */
+  const group = (c: ChapterDraft) => {
+    const mine = rows.filter((r) => r.chapter.key === c.key);
+    const name = c.title || "章";
+    const start = mine[0].start;
+    const end = mine[mine.length - 1].end;
+    const sum = mine.reduce((a, r) => a + (r.estimate ?? 0), 0);
+    const unknown = mine.filter((r) => r.estimate === null).length;
+    const estimate = sum ? `${formatEstimate(sum)}${unknown ? "＋" : ""}` : "—";
+    const error = result.headErrors.get(c.key);
+    return (
+      <div
+        key={c.key}
+        className={own.group}
+        role="group"
+        aria-label={`${name}（節 ${mine.length}件）`}
+      >
+        <div className={own.groupHead}>
+          <div className={own.rowMain}>
+            {titleInput(c, {
+              label: "章タイトル",
+              placeholder: "章タイトル",
+              bad: !!error,
+              bold: true,
+            })}
+            <div className={own.pages}>
+              <span className={own.p}>p.</span>
+              {startInput(c, name, mine[0].errorField === "start", () =>
+                onDraft(sortChapters(draft)),
+              )}
+              <span className={own.dash} aria-hidden="true">
+                –
+              </span>
+              <span
+                className={`${own.page} ${own.headEnd}`}
+                role="text"
+                aria-label={`終了ページ ${end ?? "不明"}（最後の節の終了ページ）`}
+                title="最後の節の終了ページ"
+              >
+                {end ?? "—"}
+              </span>
+              <span
+                className={own.est}
+                data-empty={sum ? undefined : ""}
+                data-head=""
+                title={
+                  unknown
+                    ? `ページ不明の節 ${unknown}件を除いた合計`
+                    : "節の見積の合計"
+                }
+              >
+                {estimate}
+              </span>
+            </div>
+            {menu(c.key, name, "章の操作", [
+              {
+                text: "節を追加",
+                path: ADD_SECTION_ICON,
+                run: () => addTo(c.key),
+              },
+              {
+                text: "章を削除",
+                path: DELETE_ICON,
+                danger: true,
+                run: () => onDraft(removeChapter(draft, c.key)),
+              },
+            ])}
           </div>
-        )}
-        {!row.error && row.estimate === null && (
-          <div className={own.warn}>
-            <WarnIcon />
-            ページを入力すると見積が出ます
+          <div className={own.groupMeta}>
+            <span>
+              節 <b>{mine.length}</b>件
+            </span>
+            <span className={own.mono}>
+              {start === null ? "ページ不明" : `p.${start}–${end ?? "?"}`}
+            </span>
+            <span>
+              見積の合計 <b>{estimate}</b>
+            </span>
           </div>
-        )}
+          {error && (
+            <div className={own.error} role="alert">
+              <WarnIcon />
+              {error}
+            </div>
+          )}
+        </div>
+        <div className={own.sections}>
+          {mine.map((r) => itemRow(r, rows.indexOf(r)))}
+          <button
+            type="button"
+            className={own.addSection}
+            onClick={() => addTo(c.key)}
+          >
+            {icon("M12 5v14M5 12h14", 12, 2)}
+            節を追加
+          </button>
+        </div>
       </div>
     );
   };
@@ -531,14 +769,42 @@ export function BookSheet({
 
               <section className={own.chapters} aria-labelledby="book-chapters">
                 <div className={own.chHead}>
-                  <div>
+                  <div className={own.chTitleGroup}>
                     <span id="book-chapters" className={own.chLabel}>
                       章
                     </span>
                     <span className={own.chCount}>
-                      <b>{rows.length}</b>章 · ページ順
+                      {bySection ? (
+                        <>
+                          章 <b>{draft.chapters.length}</b> · 節{" "}
+                          <b>{sectionCount}</b>
+                        </>
+                      ) : (
+                        <>
+                          <b>{rows.length}</b>章
+                        </>
+                      )}{" "}
+                      · ページ順
                     </span>
                   </div>
+                  {hasSections(draft.chapters) && (
+                    <div
+                      className={own.units}
+                      role="group"
+                      aria-label="登録の単位"
+                    >
+                      {(["chapter", "section"] as const).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          aria-pressed={unit === u}
+                          onClick={() => changeUnit(u)}
+                        >
+                          {UNIT_NAMES[u]}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     type="button"
                     className={own.add}
@@ -552,14 +818,23 @@ export function BookSheet({
                   </button>
                 </div>
                 <div className={own.columns} aria-hidden="true">
-                  <span>章タイトル</span>
+                  <span>{bySection ? "章・節タイトル" : "章タイトル"}</span>
                   <span>開始</span>
                   <span />
                   <span>終了</span>
                   <span>見積</span>
                   <span />
                 </div>
-                {rows.map(chapter)}
+                {bySection
+                  ? draft.chapters.map((c) =>
+                      c.sections?.length
+                        ? group(c)
+                        : itemRow(
+                            rows.find((r) => r.chapter.key === c.key)!,
+                            rows.findIndex((r) => r.chapter.key === c.key),
+                          ),
+                    )
+                  : rows.map(itemRow)}
                 {rows.length === 0 && (
                   <div className={own.none}>
                     章がまだありません。「章を追加」から目次の順に入れてください。
@@ -578,11 +853,69 @@ export function BookSheet({
           />
         )}
 
+        {confirmUnit && (
+          <>
+            <div
+              className={own.confirmBack}
+              onClick={() => setConfirmUnit(null)}
+              aria-hidden="true"
+            />
+            <div
+              className={own.confirm}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="book-unit-title"
+              aria-describedby="book-unit-text"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setConfirmUnit(null);
+              }}
+            >
+              {variant === "sheet" && <div className={styles.grabber} />}
+              <div id="book-unit-title" className={own.confirmTitle}>
+                単位を切り替えますか？
+              </div>
+              <div id="book-unit-text" className={own.confirmText}>
+                このままの内容で切り替えると、{UNIT_NAMES[unit]}
+                で編集した内容は消えます。
+              </div>
+              <div className={own.confirmActions}>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirmUnit(null)}
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  data-primary=""
+                  onClick={() => {
+                    onDraft(switchUnit(draft, confirmUnit));
+                    setConfirmUnit(null);
+                  }}
+                >
+                  切り替える
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
         {showForm && (
           <div className={own.foot}>
             <div className={own.totals}>
               <span>
-                <b>{rows.length}</b>章
+                {bySection ? (
+                  <>
+                    <b>{rows.length}</b>件のタスク（章
+                    <b>{rows.length - sectionCount}</b>・節<b>{sectionCount}</b>
+                    ）
+                  </>
+                ) : (
+                  <>
+                    <b>{rows.length}</b>章
+                  </>
+                )}
               </span>
               <span>
                 <b>{result.pageSum}</b>ページ
@@ -597,7 +930,8 @@ export function BookSheet({
               </span>
               {result.unknown > 0 && (
                 <span className={own.unknown}>
-                  ページ不明 {result.unknown}章は見積なし
+                  ページ不明 {result.unknown}
+                  {bySection ? "件" : "章"}は見積なし
                 </span>
               )}
             </div>
@@ -611,7 +945,9 @@ export function BookSheet({
             )}
             <div className={own.footRow}>
               <span className={own.note}>
-                登録するまでタスクは作られません。登録すると、章ごとに「次にやる」のタスクができます。
+                {bySection
+                  ? "登録すると、節ごとに「次にやる」のタスクができます。"
+                  : "登録するまでタスクは作られません。登録すると、章ごとに「次にやる」のタスクができます。"}
               </span>
               <button
                 type="button"
@@ -621,7 +957,9 @@ export function BookSheet({
                 onClick={() => void register()}
               >
                 {saving && <span className={own.spinner} aria-hidden="true" />}
-                {saving ? "登録中…" : `${rows.length}章を登録`}
+                {saving
+                  ? "登録中…"
+                  : `${rows.length}${bySection ? "件" : "章"}を登録`}
               </button>
             </div>
             {result.reason && <div className={own.reason}>{result.reason}</div>}

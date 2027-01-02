@@ -1,14 +1,24 @@
-/** 目次の写真の読み取りとネット検索。デザインは project/feature/issue-248-book-sheet.dc.html。 */
+/** 目次の写真の読み取りとネット検索。デザインは project/feature/issue-262-book-sheet.dc.html。 */
 import type { JobStatus } from "./aiSuggest";
-import { newChapter, type BookDraft } from "./reading.ts";
+import {
+  hasSections,
+  newChapter,
+  type BookDraft,
+  type ChapterDraft,
+} from "./reading.ts";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGES = 10;
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
+export interface TocHeading {
+  title: string;
+  page_start: number | null;
+}
+
 export interface TocResult {
   total_pages: number | null;
-  chapters: { title: string; page_start: number | null }[];
+  chapters: (TocHeading & { sections?: TocHeading[] })[];
   sources: string[];
   warnings: string[];
 }
@@ -122,10 +132,22 @@ export function applySearchResult(
 /** 読み取った案を入力欄に入れる。書名・著者などの入力は残し、章は置き換える。 */
 export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
   let key = draft.nextKey;
-  const chapters = result.chapters.map((c) => ({
-    ...newChapter(key++, c.page_start === null ? "" : String(c.page_start)),
-    title: c.title,
-  }));
+  const heading = (title: string, page: number | null): ChapterDraft => ({
+    ...newChapter(key++, page === null ? "" : String(page)),
+    title,
+  });
+  const chapters = result.chapters.map((c) => {
+    const first = c.sections?.[0];
+    const chapter = heading(c.title, c.page_start ?? first?.page_start ?? null);
+    if (!c.sections?.length) return chapter;
+    // 最初の節の開始ページは章の開始ページを使うので持たない
+    return {
+      ...chapter,
+      sections: c.sections.map((s, i) =>
+        heading(s.title, i === 0 ? null : s.page_start),
+      ),
+    };
+  });
   const aiTotal =
     result.total_pages === null ? undefined : String(result.total_pages);
   // 手で入れた値は残し、前の読み取りで入れた値は引き継がない
@@ -136,6 +158,9 @@ export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
     aiTotal,
     chapters,
     nextKey: key,
+    unit: hasSections(chapters) ? "section" : "chapter",
+    dirty: false,
+    snapshot: null,
   };
 }
 

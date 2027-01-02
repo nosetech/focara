@@ -145,7 +145,9 @@ def test_create_section_tasks(client):
         client.post(f"/api/tasks/{t['id']}/complete", json={})
     # 同じページを含むタスクがあっても、1回だけ数える
     assert client.get(f"/api/books/{book['id']}").json()["done_pages"] == 12
-    assert client.get("/api/books").json()[0]["done_pages"] == 12
+    (listed,) = client.get("/api/books").json()
+    assert (listed["done_pages"], listed["has_sections"]) == (12, True)
+    assert _book(client)["has_sections"] is False
 
 
 def test_update_changes_only_book(client):

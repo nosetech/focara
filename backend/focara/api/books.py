@@ -95,6 +95,8 @@ class BookOut(BookFields):
     total_chapters: int = 0
     done_chapters: int = 0
     done_pages: int = 0
+    # 節の単位のタスクがある本は、件数を「章」ではなくタスクで表す
+    has_sections: bool = False
 
 
 class BookTaskOut(TaskOut):
@@ -131,6 +133,7 @@ def _progress(session: Session, book_id: int | None = None) -> dict[int, dict[st
             Task.book_id,
             func.count().label("total_chapters"),
             func.sum(case((done, 1), else_=0)).label("done_chapters"),
+            func.count(Task.chapter_title).label("sections"),
         )
         .where(Task.book_id.is_not(None))
         .group_by(Task.book_id)
@@ -143,6 +146,7 @@ def _progress(session: Session, book_id: int | None = None) -> dict[int, dict[st
             "total_chapters": row.total_chapters,
             "done_chapters": row.done_chapters,
             "done_pages": pages.get(row.book_id, 0),
+            "has_sections": row.sections > 0,
         }
         for row in session.execute(stmt)
     }

@@ -1,4 +1,4 @@
-/** 読書(本と章の子タスク)の型と計算。デザインは project/feature/issue-248-*.dc.html。 */
+/** 読書(本と章の子タスク)の型と計算。デザインは project/feature/issue-248-*.dc.html と issue-262-*.dc.html。 */
 import { slotName } from "./habits.ts";
 import { formatEstimate } from "./inbox.ts";
 import type { TimeSlot } from "./run.ts";
@@ -15,6 +15,8 @@ export interface Book {
   total_chapters: number;
   done_chapters: number;
   done_pages: number;
+  /** 節の単位で登録した本。件数は「章」ではなく「件」で表す */
+  has_sections: boolean;
 }
 
 export interface BookTask {
@@ -27,6 +29,8 @@ export interface BookTask {
   time_slot: TimeSlot | null;
   page_start: number | null;
   page_end: number | null;
+  /** 節のタスクが属する章の名前。章の単位のタスクは null */
+  chapter_title: string | null;
 }
 
 export interface SummaryJob {
@@ -53,11 +57,15 @@ export const isFinished = (b: Book) =>
 export const chapterRatio = (b: Book) =>
   b.total_chapters ? Math.round((b.done_chapters / b.total_chapters) * 100) : 0;
 
+/** 件数の単位。節のある本は、章ではなくタスクの数を数える。 */
+export const countUnit = (b: Pick<Book, "has_sections">) =>
+  b.has_sections ? "件" : "章";
+
 export function progressText(b: Book): string {
   const pages = b.total_pages
     ? `${b.done_pages} / ${b.total_pages}ページ`
     : `${b.done_pages}ページ（総ページ数 未設定）`;
-  return `${b.done_chapters} / ${b.total_chapters}章・${pages}`;
+  return `${b.done_chapters} / ${b.total_chapters}${countUnit(b)}・${pages}`;
 }
 
 /** 見出しの補足。「読書中」は読了していない本の数。 */
@@ -72,8 +80,9 @@ export function remainingText(tasks: readonly BookTask[]): string {
   if (rest.length === 0) return "すべての章を読み終えました";
   const sum = rest.reduce((a, t) => a + (t.estimate_minutes ?? 0), 0);
   const unknown = rest.filter((t) => !t.estimate_minutes).length;
+  const unit = tasks.some((t) => t.chapter_title) ? "件" : "章";
   return `残りの見積 ${sum ? `約${formatEstimate(sum)}` : "—"}${
-    unknown ? `（見積なし ${unknown}章を除く）` : ""
+    unknown ? `（見積なし ${unknown}${unit}を除く）` : ""
   }`;
 }
 
@@ -105,6 +114,40 @@ export const chapterTitle = (taskTitle: string, bookTitle: string) =>
   taskTitle.startsWith(`${bookTitle}: `)
     ? taskTitle.slice(bookTitle.length + 2)
     : taskTitle;
+
+/** 節の行のタイトル。「書名: 章タイトル / 節タイトル」から節タイトルを取り出す。 */
+export function sectionTitle(t: BookTask, bookTitle: string): string {
+  const name = chapterTitle(t.title, bookTitle);
+  const prefix = `${t.chapter_title} / `;
+  return t.chapter_title && name.startsWith(prefix)
+    ? name.slice(prefix.length)
+    : name;
+}
+
+export interface TaskGroup {
+  /** 章の通し番号(1 始まり) */
+  no: number;
+  /** 節のある章の名前。章のまま1件のタスクは null */
+  chapter: string | null;
+  tasks: BookTask[];
+}
+
+/** 読む順のタスクを章ごとにまとめる。 */
+export function groupTasks(tasks: readonly BookTask[]): TaskGroup[] {
+  const groups: TaskGroup[] = [];
+  for (const t of tasks) {
+    const last = groups.at(-1);
+    if (t.chapter_title && last?.chapter === t.chapter_title)
+      last.tasks.push(t);
+    else
+      groups.push({
+        no: groups.length + 1,
+        chapter: t.chapter_title,
+        tasks: [t],
+      });
+  }
+  return groups;
+}
 
 /** メモの先頭の抜粋用に、Markdown の記号を外して1行にする。 */
 export const plainMemo = (md: string) =>
@@ -154,17 +197,26 @@ export function summaryDate(iso: string | null): string {
 }
 
 export const summaryMeta = (
-  b: Pick<BookDetail, "summary_generated_at" | "summary_memo_count">,
+  b: Pick<
+    BookDetail,
+    "summary_generated_at" | "summary_memo_count" | "has_sections"
+  >,
 ) =>
   [
     `生成 ${summaryDate(b.summary_generated_at)}`,
-    b.summary_memo_count ? `${b.summary_memo_count}章のメモから` : "",
+    b.summary_memo_count
+      ? `${b.summary_memo_count}${countUnit(b)}のメモから`
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");
 
 /* ---- 登録・確認シート ---- */
 
+/** 登録の単位(章ごと / セクションごと) */
+export type Unit = "chapter" | "section";
+
+/** 章、または節の入力。 */
 export interface ChapterDraft {
   key: number;
   title: string;
@@ -175,6 +227,8 @@ export interface ChapterDraft {
   endAuto: boolean;
   /** タイトルを一度でも編集したか(空のエラーを出す条件) */
   touched?: boolean;
+  /** 章の節。章ごとの単位でも保持する */
+  sections?: ChapterDraft[];
 }
 
 export interface BookDraft {
@@ -187,7 +241,36 @@ export interface BookDraft {
   projectId: number | null;
   chapters: ChapterDraft[];
   nextKey: number;
+  unit: Unit;
+  /** 今の単位に切り替えてから章・節を編集したか */
+  dirty: boolean;
+  /** 編集する前の章。単位を切り替えるときに戻す */
+  snapshot: ChapterDraft[] | null;
 }
+
+export const hasSections = (chapters: readonly ChapterDraft[]) =>
+  chapters.some((c) => c.sections?.length);
+
+/** 画面と登録に使う単位。節がなければ章ごと。 */
+export const draftUnit = (d: BookDraft): Unit =>
+  hasSections(d.chapters) ? d.unit : "chapter";
+
+/** 章・節の編集を反映する。単位を切り替えるときに戻せるよう、編集前を残す。 */
+const edit = (draft: BookDraft, chapters: ChapterDraft[]): BookDraft => ({
+  ...draft,
+  chapters,
+  dirty: true,
+  snapshot: draft.dirty ? draft.snapshot : draft.chapters,
+});
+
+/** 単位を切り替える。今の単位で編集した内容は取り消す(呼ぶ前に確認する)。 */
+export const switchUnit = (draft: BookDraft, unit: Unit): BookDraft => ({
+  ...draft,
+  unit,
+  chapters: draft.dirty && draft.snapshot ? draft.snapshot : draft.chapters,
+  dirty: false,
+  snapshot: null,
+});
 
 export const newChapter = (key: number, start = ""): ChapterDraft => ({
   key,
@@ -205,6 +288,9 @@ export const newBookDraft = (): BookDraft => ({
   projectId: null,
   chapters: [newChapter(1, "1")],
   nextKey: 2,
+  unit: "chapter",
+  dirty: false,
+  snapshot: null,
 });
 
 const halfWidth = (v: string) =>
@@ -220,8 +306,45 @@ export const toNumber = (v: string): number | null =>
 const inRange = (n: number | null, max: number) =>
   n === null || (Number.isInteger(n) && n >= 1 && n <= max);
 
-export interface ChapterRow {
+/** 子タスク1件になる項目。 */
+export interface Item {
+  /** 節の単位の最初の節は、開始ページが章の開始ページになる */
   draft: ChapterDraft;
+  /** chapter: 章ごと / section: 節 / solo: 節の単位の、節のない章 */
+  kind: "chapter" | "section" | "solo";
+  chapter: ChapterDraft;
+  /** 章の最初の節 */
+  first: boolean;
+  /** 結合できる次の項目がない(章の最後の節、最後の章) */
+  last: boolean;
+}
+
+export function draftItems(draft: BookDraft): Item[] {
+  const unit = draftUnit(draft);
+  return draft.chapters.flatMap((c, i): Item[] => {
+    if (unit === "chapter")
+      return [
+        {
+          draft: c,
+          kind: "chapter",
+          chapter: c,
+          first: false,
+          last: i === draft.chapters.length - 1,
+        },
+      ];
+    if (!c.sections?.length)
+      return [{ draft: c, kind: "solo", chapter: c, first: false, last: true }];
+    return c.sections.map((s, j) => ({
+      draft: j === 0 ? { ...s, start: c.start } : s,
+      kind: "section",
+      chapter: c,
+      first: j === 0,
+      last: j === c.sections!.length - 1,
+    }));
+  });
+}
+
+export interface ChapterRow extends Item {
   start: number | null;
   end: number | null;
   /** 終了ページが自動で入っている */
@@ -239,13 +362,15 @@ export interface DraftResult {
   minutesPerPage: number;
   pageSum: number;
   estimateSum: number;
-  /** 見積が出ない章の数 */
+  /** 見積が出ない項目の数 */
   unknown: number;
+  /** 節のある章の見出しのエラー(章の key ごと) */
+  headErrors: Map<number, string>;
   /** 登録できない理由(登録できるなら空) */
   reason: string;
 }
 
-/** 終了ページの初期値: 次の章の開始ページ − 1(開始より前にはしない)、最後の章は総ページ数。 */
+/** 終了ページの初期値: 次の項目の開始ページ − 1(開始より前にはしない)、最後の項目は総ページ数。 */
 function effectiveEnd(
   chapters: readonly ChapterDraft[],
   i: number,
@@ -261,6 +386,21 @@ function effectiveEnd(
   return nextStart === null ? null : Math.max(start, nextStart - 1);
 }
 
+/** ページ数の合計。複数の項目が含むページは1回だけ数える(backend の進捗と同じ)。 */
+function unionPages(rows: readonly ChapterRow[]): number {
+  const ranges = rows
+    .filter((r) => r.pages !== null)
+    .map((r) => [r.start!, r.end!])
+    .sort((a, b) => a[0] - b[0]);
+  let sum = 0;
+  let counted = 0;
+  for (const [start, end] of ranges) {
+    sum += Math.max(0, end - Math.max(start - 1, counted));
+    counted = Math.max(counted, end);
+  }
+  return sum;
+}
+
 export function deriveDraft(draft: BookDraft): DraftResult {
   const rawTotal = toNumber(draft.total);
   const totalError = inRange(rawTotal, MAX_PAGE)
@@ -274,11 +414,15 @@ export function deriveDraft(draft: BookDraft): DraftResult {
   const minutesPerPage =
     !mppError && rawMpp !== null ? rawMpp : DEFAULT_MINUTES_PER_PAGE;
 
+  const items = draftItems(draft);
+  const drafts = items.map((x) => x.draft);
+  const unit = draftUnit(draft);
   // 直前までの章の、分かっている最後のページ(backend の確認と同じ)
   let last = 0;
-  const rows = draft.chapters.map((c, i): ChapterRow => {
+  const rows = items.map((item, i): ChapterRow => {
+    const c = item.draft;
     const start = toNumber(c.start);
-    const end = effectiveEnd(draft.chapters, i, total);
+    const end = effectiveEnd(drafts, i, total);
     let error = "";
     let errorField: ChapterRow["errorField"] = null;
     const fail = (msg: string, field: ChapterRow["errorField"]) => {
@@ -287,7 +431,12 @@ export function deriveDraft(draft: BookDraft): DraftResult {
     };
     const first = start ?? end;
     if (!c.title.trim() && c.touched)
-      fail("章タイトルを入力してください", "title");
+      fail(
+        item.kind === "section"
+          ? "節タイトルを入力してください"
+          : "章タイトルを入力してください",
+        "title",
+      );
     else if (!inRange(start, MAX_PAGE))
       fail(`ページは 1〜${MAX_PAGE} で入力してください`, "start");
     else if (!inRange(end, MAX_PAGE))
@@ -300,7 +449,7 @@ export function deriveDraft(draft: BookDraft): DraftResult {
       fail(`総ページ数（${total}）を超えています`, "end");
     else if (first !== null && first < last)
       fail(
-        `前の章（p.${last}まで）より前から始まっています`,
+        `前の${unit === "section" ? "項目" : "章"}（p.${last}まで）より前から始まっています`,
         start !== null ? "start" : "end",
       );
     for (const p of [start, end])
@@ -308,7 +457,7 @@ export function deriveDraft(draft: BookDraft): DraftResult {
     const pages =
       !error && start !== null && end !== null ? end - start + 1 : null;
     return {
-      draft: c,
+      ...item,
       start,
       end,
       auto: c.endAuto && end !== null,
@@ -319,6 +468,15 @@ export function deriveDraft(draft: BookDraft): DraftResult {
     };
   });
 
+  const heads =
+    unit === "section" ? draft.chapters.filter((c) => c.sections?.length) : [];
+  const headErrors = new Map(
+    heads
+      .filter((c) => !c.title.trim() && c.touched)
+      .map((c) => [c.key, "章タイトルを入力してください"]),
+  );
+  const noun = unit === "section" ? "行" : "章";
+
   const reason = !draft.title.trim()
     ? "書名を入力すると登録できます"
     : totalError || mppError
@@ -326,11 +484,15 @@ export function deriveDraft(draft: BookDraft): DraftResult {
       : rows.length === 0
         ? "章を1つ以上入れてください"
         : rows.length > MAX_CHAPTERS
-          ? `章は${MAX_CHAPTERS}件までです`
+          ? `${unit === "section" ? "タスク" : "章"}は${MAX_CHAPTERS}件までです`
           : rows.some((r) => r.error)
-            ? "エラーのある章を直すと登録できます"
-            : rows.some((r) => !r.draft.title.trim())
-              ? "章タイトルが空の章があります"
+            ? `エラーのある${noun}を直すと登録できます`
+            : [...rows.map((r) => r.draft), ...heads].some(
+                  (c) => !c.title.trim(),
+                )
+              ? unit === "section"
+                ? "タイトルが空の行があります"
+                : "章タイトルが空の章があります"
               : "";
 
   return {
@@ -338,9 +500,10 @@ export function deriveDraft(draft: BookDraft): DraftResult {
     totalError,
     mppError,
     minutesPerPage,
-    pageSum: rows.reduce((a, r) => a + (r.pages ?? 0), 0),
+    pageSum: unionPages(rows),
     estimateSum: rows.reduce((a, r) => a + (r.estimate ?? 0), 0),
     unknown: rows.filter((r) => r.estimate === null).length,
+    headErrors,
     reason,
   };
 }
@@ -356,34 +519,67 @@ export function registerBody(draft: BookDraft) {
     project_id: draft.projectId,
     chapters: rows.map((r) => ({
       title: r.draft.title.trim(),
+      chapter_title: r.kind === "section" ? r.chapter.title.trim() : null,
       page_start: r.start,
       page_end: r.end,
     })),
   };
 }
 
+/** key の章・節を含む並びを fn で置き換える。 */
+function mapSiblings(
+  chapters: ChapterDraft[],
+  key: number,
+  fn: (list: ChapterDraft[], i: number) => ChapterDraft[],
+): ChapterDraft[] {
+  const i = chapters.findIndex((c) => c.key === key);
+  if (i >= 0) return fn(chapters, i);
+  return chapters.map((c) => {
+    const j = c.sections?.findIndex((s) => s.key === key) ?? -1;
+    return j < 0 ? c : { ...c, sections: fn(c.sections!, j) };
+  });
+}
+
 export const updateChapter = (
   draft: BookDraft,
   key: number,
   patch: Partial<ChapterDraft>,
-): BookDraft => ({
-  ...draft,
-  chapters: draft.chapters.map((c) => (c.key === key ? { ...c, ...patch } : c)),
-});
+): BookDraft =>
+  edit(
+    draft,
+    mapSiblings(draft.chapters, key, (list, i) =>
+      list.map((c, j) => (j === i ? { ...c, ...patch } : c)),
+    ),
+  );
 
-/** 開始ページ順に並べる。ページが分からない章は、直前の章の後ろの位置を保つ。 */
-export function sortChapters(draft: BookDraft): BookDraft {
+/** 開始ページ順に並べる。ページが分からないものは、直前の後ろの位置を保つ。 */
+function byStart(list: readonly ChapterDraft[]): ChapterDraft[] {
   const head: ChapterDraft[] = [];
   const groups: { page: number; items: ChapterDraft[] }[] = [];
-  for (const c of draft.chapters) {
+  for (const c of list) {
     const page = toNumber(c.start);
     if (page !== null) groups.push({ page, items: [c] });
     else if (groups.length) groups[groups.length - 1].items.push(c);
     else head.push(c);
   }
   groups.sort((a, b) => a.page - b.page);
-  return { ...draft, chapters: [...head, ...groups.flatMap((g) => g.items)] };
+  return [...head, ...groups.flatMap((g) => g.items)];
 }
+
+export const sortChapters = (draft: BookDraft): BookDraft => ({
+  ...draft,
+  chapters: byStart(draft.chapters),
+});
+
+/** 章の節を開始ページ順に並べる。最初の節は章の開始ページから始まるので動かさない。 */
+export const sortSections = (draft: BookDraft, chapter: number): BookDraft => ({
+  ...draft,
+  chapters: draft.chapters.map((c) => {
+    if (c.key !== chapter || !c.sections) return c;
+    const [first, ...rest] = c.sections;
+    return { ...c, sections: [first, ...byStart(rest)] };
+  }),
+});
 
 /** 開始ページは、前の章の終了を手入力しているときだけ「終了 + 1」を入れる。 */
 export function addChapter(draft: BookDraft): BookDraft {
@@ -396,33 +592,66 @@ export function addChapter(draft: BookDraft): BookDraft {
   const start =
     next !== null && (total === null || next <= total) ? String(next) : "";
   return {
-    ...draft,
-    chapters: [...draft.chapters, newChapter(draft.nextKey, start)],
+    ...edit(draft, [...draft.chapters, newChapter(draft.nextKey, start)]),
     nextKey: draft.nextKey + 1,
   };
 }
 
-export const removeChapter = (draft: BookDraft, key: number): BookDraft => ({
-  ...draft,
-  chapters: draft.chapters.filter((c) => c.key !== key),
-});
+/** 章に節を足す。章ごとの単位からは、セクションごとに切り替える。 */
+export function addSection(draft: BookDraft, chapter: number): BookDraft {
+  const target = draft.chapters.find((c) => c.key === chapter);
+  if (!target) return draft;
+  const switching = draftUnit(draft) === "chapter";
+  const sections = target.sections ?? [];
+  let added = newChapter(draft.nextKey);
+  if (sections.length === 0) {
+    // 最初の節は章と同じ範囲にする
+    added = { ...added, end: target.end, endAuto: target.endAuto };
+  } else {
+    const end = deriveDraft({ ...draft, unit: "section" })
+      .rows.filter((r) => r.chapter.key === chapter)
+      .at(-1)?.end;
+    added = { ...added, start: end ? String(end) : "" };
+  }
+  const chapters = draft.chapters.map((c) =>
+    c.key === chapter ? { ...c, sections: [...sections, added] } : c,
+  );
+  const next = switching
+    ? {
+        ...draft,
+        unit: "section" as const,
+        chapters,
+        dirty: false,
+        snapshot: null,
+      }
+    : edit(draft, chapters);
+  return { ...next, nextKey: draft.nextKey + 1 };
+}
 
-/** 次の章と結合する。タイトルと開始ページは前の章、終了ページは後ろの章を引き継ぐ。 */
-export function mergeWithNext(draft: BookDraft, key: number): BookDraft {
-  const i = draft.chapters.findIndex((c) => c.key === key);
-  const next = draft.chapters[i + 1];
-  if (i < 0 || !next) return draft;
-  const merged = {
-    ...draft.chapters[i],
-    end: next.end,
-    endAuto: next.endAuto,
-  };
-  return {
-    ...draft,
-    chapters: draft.chapters.flatMap((c, j) =>
-      j === i ? [merged] : j === i + 1 ? [] : [c],
+export const removeChapter = (draft: BookDraft, key: number): BookDraft =>
+  edit(
+    draft,
+    mapSiblings(draft.chapters, key, (list, i) =>
+      list.filter((_, j) => j !== i),
     ),
-  };
+  );
+
+/** 次の章(節は同じ章の次の節)と結合する。タイトルと開始ページは前、終了ページは後ろを引き継ぐ。 */
+export function mergeWithNext(draft: BookDraft, key: number): BookDraft {
+  let merged = false;
+  const chapters = mapSiblings(draft.chapters, key, (list, i) => {
+    const next = list[i + 1];
+    if (!next) return list;
+    merged = true;
+    return list.flatMap((c, j) =>
+      j === i
+        ? [{ ...c, end: next.end, endAuto: next.endAuto }]
+        : j === i + 1
+          ? []
+          : [c],
+    );
+  });
+  return merged ? edit(draft, chapters) : draft;
 }
 
 /** 分割できるページの範囲(開始 + 1 〜 終了)。分割できない章は null。 */
@@ -431,7 +660,7 @@ export const splitRange = (row: ChapterRow) =>
     ? { min: row.start + 1, max: row.end }
     : null;
 
-/** page から後ろを新しい章にする。 */
+/** page から後ろを新しい章(節は新しい節)にする。 */
 export function splitChapter(
   draft: BookDraft,
   key: number,
@@ -448,13 +677,10 @@ export function splitChapter(
     end: c.endAuto ? "" : c.end,
     endAuto: c.endAuto,
   };
-  return {
-    ...draft,
-    chapters: draft.chapters.flatMap((x) =>
-      x.key === key
-        ? [{ ...x, end: String(page - 1), endAuto: false }, added]
-        : [x],
+  const chapters = mapSiblings(draft.chapters, key, (list, i) =>
+    list.flatMap((x, j) =>
+      j === i ? [{ ...x, end: String(page - 1), endAuto: false }, added] : [x],
     ),
-    nextKey: draft.nextKey + 1,
-  };
+  );
+  return { ...edit(draft, chapters), nextKey: draft.nextKey + 1 };
 }
