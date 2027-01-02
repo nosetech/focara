@@ -21,6 +21,7 @@ import { useTaskDetailSync } from "./useTaskDetailSync";
 import { OrganizeError, OrganizeLoading } from "./OrganizeStates";
 import { TASK_ADDED_EVENT } from "./QuickAdd";
 import { HabitBadge } from "./HabitBadge";
+import { ReadingBadge } from "./ReadingBadge";
 import styles from "./CalendarScreen.module.css";
 
 type Load = "loading" | "error" | "ready";
@@ -227,8 +228,16 @@ function CalendarScreenBody({
                       <span
                         className={styles.itemTitle}
                         data-done={t.status === "done" ? "" : undefined}
+                        data-reading={t.book_id != null ? "" : undefined}
                       >
-                        {t.title}
+                        {t.book_id != null ? (
+                          <>
+                            <span className={styles.titleText}>{t.title}</span>
+                            <ReadingBadge />
+                          </>
+                        ) : (
+                          t.title
+                        )}
                         {t.habit_id != null && <HabitBadge />}
                       </span>
                       {(() => {
@@ -328,6 +337,7 @@ function CalendarScreenBody({
               {formatRange(t.fixed_at as string, t.fixed_end_at)}
             </span>{" "}
             {t.habit_id != null && <HabitBadge icon />}
+            {t.book_id != null && <ReadingBadge variant="icon" />}
             {t.title}
           </div>
         ))}
@@ -340,6 +350,7 @@ function CalendarScreenBody({
             {...dragProps(t)}
           >
             {t.habit_id != null && <HabitBadge icon />}
+            {t.book_id != null && <ReadingBadge variant="icon" />}
             {t.title}
           </div>
         ))}

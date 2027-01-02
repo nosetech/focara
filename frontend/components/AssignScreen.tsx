@@ -41,6 +41,7 @@ import { useTaskDetailSync } from "./useTaskDetailSync";
 import { OrganizeError, OrganizeLoading } from "./OrganizeStates";
 import { TASK_ADDED_EVENT } from "./QuickAdd";
 import { HabitBadge } from "./HabitBadge";
+import { ReadingBadge } from "./ReadingBadge";
 import styles from "./AssignScreen.module.css";
 
 type Load = "loading" | "error" | "ready";
@@ -389,6 +390,12 @@ function AssignScreenBody({ date }: { date: Date }) {
           </div>
         </div>
         <div className={styles.meta}>
+          {t.book_id != null && (
+            // 完了の取り消し線がバッジの文字に及ばないように、1段包む
+            <span>
+              <ReadingBadge />
+            </span>
+          )}
           {key === "none" && isCandidate(t) && t.day_type && (
             <span className={styles.tag} title="曜日種別">
               {DAY_TYPE_LABEL[t.day_type]}
