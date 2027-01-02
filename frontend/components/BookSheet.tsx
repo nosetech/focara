@@ -197,6 +197,7 @@ export function BookSheet({
   );
 
   const closeRowUi = () => {
+    setAdded(null);
     setMenuFor(null);
     setSplit(null);
   };
@@ -261,7 +262,7 @@ export function BookSheet({
                 item.run();
               }}
             >
-              {icon(item.path)}
+              {icon(item.path, 14, item.path === DELETE_ICON ? 1.6 : 1.8)}
               {item.text}
             </button>
           ))}

@@ -390,3 +390,31 @@ test("タスクは章ごとにまとめる", () => {
     "3 / 8件・92 / 240ページ",
   );
 });
+
+test("章の結合と分割は、節を失わない", () => {
+  const d = switchUnit(
+    draft([
+      ch(1, "1", { sections: [ch(2, ""), ch(3, "10")] }),
+      ch(4, "20", { sections: [ch(5, ""), ch(6, "30")] }),
+    ]),
+    "chapter",
+  );
+  const starts = (x: BookDraft) =>
+    deriveDraft(switchUnit({ ...x, dirty: false }, "section")).rows.map((r) => [
+      r.chapter.key,
+      r.draft.key,
+      r.start,
+    ]);
+  assert.deepEqual(starts(mergeWithNext(d, 1)), [
+    [1, 2, 1],
+    [1, 3, 10],
+    [1, 5, 20],
+    [1, 6, 30],
+  ]);
+  assert.deepEqual(starts(splitChapter(d, 4, 25)), [
+    [1, 2, 1],
+    [1, 3, 10],
+    [4, 5, 20],
+    [10, 6, 25],
+  ]);
+});

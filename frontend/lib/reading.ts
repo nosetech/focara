@@ -643,12 +643,17 @@ export function mergeWithNext(draft: BookDraft, key: number): BookDraft {
     const next = list[i + 1];
     if (!next) return list;
     merged = true;
+    const joined = { ...list[i], end: next.end, endAuto: next.endAuto };
+    // 章の結合では両方の節を残す。後ろの章の最初の節は、その章の開始ページを持たせる
+    const sections = [
+      ...(joined.sections ?? []),
+      ...(next.sections ?? []).map((s, k) =>
+        k === 0 ? { ...s, start: next.start } : s,
+      ),
+    ];
+    if (sections.length) joined.sections = sections;
     return list.flatMap((c, j) =>
-      j === i
-        ? [{ ...c, end: next.end, endAuto: next.endAuto }]
-        : j === i + 1
-          ? []
-          : [c],
+      j === i ? [joined] : j === i + 1 ? [] : [c],
     );
   });
   return merged ? edit(draft, chapters) : draft;
@@ -677,10 +682,23 @@ export function splitChapter(
     end: c.endAuto ? "" : c.end,
     endAuto: c.endAuto,
   };
-  const chapters = mapSiblings(draft.chapters, key, (list, i) =>
-    list.flatMap((x, j) =>
-      j === i ? [{ ...x, end: String(page - 1), endAuto: false }, added] : [x],
-    ),
-  );
+  const chapters = mapSiblings(draft.chapters, key, (list, i) => {
+    const former = { ...list[i], end: String(page - 1), endAuto: false };
+    const latter = { ...added };
+    if (former.sections) {
+      // 節は開始ページで分ける(分からない節は直前の節と同じ側。最初の節は前の章)
+      let moved = false;
+      const keep: ChapterDraft[] = [];
+      const move: ChapterDraft[] = [];
+      former.sections.forEach((s, k) => {
+        const start = k === 0 ? null : toNumber(s.start);
+        if (start !== null) moved = start >= page;
+        (moved ? move : keep).push(s);
+      });
+      former.sections = keep;
+      if (move.length) latter.sections = move;
+    }
+    return list.flatMap((x, j) => (j === i ? [former, latter] : [x]));
+  });
   return { ...edit(draft, chapters), nextKey: draft.nextKey + 1 };
 }
