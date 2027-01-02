@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { elapsedText, failText, sizeText } from "@/lib/tocImport";
+import { elapsedText, failText, MAX_IMAGES, sizeText } from "@/lib/tocImport";
 import type { TocImport } from "./useTocImport";
 import styles from "./BookPhoto.module.css";
 
@@ -30,16 +30,17 @@ export function Elapsed({ startedAt }: { startedAt: string | null }) {
   return <span className={styles.elapsed}>{elapsedText(startedAt, now)}</span>;
 }
 
-/** 本の登録シートの「目次の写真」。写真の選択を表示する。 */
+/** 本の登録シートの「本の写真」。写真の選択を表示する。 */
 export function BookPhoto({ toc }: { toc: TocImport }) {
   const { images, busy } = toc;
   const bad = images.filter((i) => i.error);
+  const full = images.length >= MAX_IMAGES;
 
   return (
     <>
       <div className={styles.photo}>
         <p className={styles.lead}>
-          目次のページを撮った写真を選んでください。何枚かに分かれていても、まとめて読み取れます。
+          表紙・裏表紙・目次を撮った写真を、まとめて選んでください。書名・著者と章の一覧を読み取ります。
         </p>
         <div className={styles.thumbs} role="list" aria-label="選んだ写真">
           {images.map((image) => (
@@ -81,13 +82,17 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
               </button>
             </div>
           ))}
-          <label className={styles.add} data-disabled={busy || undefined}>
+          <label
+            className={styles.add}
+            data-disabled={busy || undefined}
+            data-full={full || undefined}
+          >
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
-              disabled={busy}
-              aria-label="目次の写真を追加"
+              disabled={busy || full}
+              aria-label="本の写真を追加"
               onChange={(e) => {
                 toc.addFiles(Array.from(e.target.files ?? []));
                 e.target.value = "";
@@ -105,7 +110,11 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
               >
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              {images.length ? "写真を追加" : "写真を選ぶ"}
+              {full
+                ? `${MAX_IMAGES}枚まで`
+                : images.length
+                  ? "写真を追加"
+                  : "写真を選ぶ"}
             </span>
           </label>
         </div>
@@ -121,7 +130,17 @@ export function BookPhoto({ toc }: { toc: TocImport }) {
             ))}
           </div>
         )}
-        <div className={styles.limit}>JPEG・PNG・WebP、1枚 10MB まで</div>
+        {toc.capMessage && (
+          <div className={styles.errors} role="alert">
+            <div>
+              <ErrorIcon />
+              <span>{toc.capMessage}</span>
+            </div>
+          </div>
+        )}
+        <div className={styles.limit}>
+          JPEG・PNG・WebP、1枚 10MB まで · {MAX_IMAGES}枚まで
+        </div>
         <div className={styles.action}>
           <button
             type="button"
@@ -323,7 +342,7 @@ export function TocStatus({
                   ? "状態を確認しています"
                   : search
                     ? "ネットで調べています"
-                    : "目次を読み取っています"}
+                    : "写真を読み取っています"}
             </b>
             {phase === "running" && (
               <Elapsed startedAt={toc.job?.started_at ?? null} />

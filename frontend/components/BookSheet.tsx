@@ -64,7 +64,7 @@ const METHODS: { key: BookMethod; label: string; path: string }[] = [
   },
   {
     key: "photo",
-    label: "目次の写真",
+    label: "本の写真",
     path: "M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   },
   {
@@ -74,7 +74,7 @@ const METHODS: { key: BookMethod; label: string; path: string }[] = [
   },
 ];
 
-/** 本の登録・確認シート(手入力・目次の写真・ネット検索)。登録するまでタスクは作らない。 */
+/** 本の登録・確認シート(手入力・本の写真・ネット検索)。登録するまでタスクは作らない。 */
 export function BookSheet({
   variant,
   draft,
@@ -88,7 +88,7 @@ export function BookSheet({
 }: {
   variant: "sheet" | "panel";
   draft: BookDraft;
-  /** 目次の写真の読み取りとネット検索。閉じても続くように、呼び出し側が持つ */
+  /** 本の写真の読み取りとネット検索。閉じても続くように、呼び出し側が持つ */
   toc: TocImport;
   projects: { id: number; name: string }[];
   /** 登録中。シートを閉じて開き直しても二重に登録しないよう、呼び出し側が持つ */
@@ -699,9 +699,16 @@ export function BookSheet({
                         ? "ネットで調べた結果です。参照元と照らして、書名・ページ数・章を確かめてから登録してください。"
                         : "写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。"}
                     </p>
-                    {[...new Set(read.warnings)].map((w) => (
-                      <p key={w}>{w}</p>
-                    ))}
+                    {[...new Set(read.warnings)].map((w) => {
+                      // 目次が写っていない警告は目立たせる
+                      const noToc = w.startsWith("目次が写っていない");
+                      return (
+                        <p key={w} data-warn={noToc || undefined}>
+                          {noToc && <WarnIcon />}
+                          {w}
+                        </p>
+                      );
+                    })}
                   </div>
                 </div>
               )}

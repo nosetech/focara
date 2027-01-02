@@ -5,6 +5,7 @@ import {
   MAX_IMAGE_BYTES,
   applySearchResult,
   applyTocResult,
+  capImages,
   elapsedText,
   failText,
   imageError,
@@ -31,7 +32,7 @@ test("imageError: 形式とサイズ", () => {
 test("photoState: 選択前・エラーあり・枚数超過は押せない", () => {
   assert.equal(photoState([], false).blocked, true);
   assert.equal(photoState(["", "x"], false).blocked, true);
-  assert.equal(photoState(Array(11).fill(""), false).blocked, true);
+  assert.equal(photoState(Array(13).fill(""), false).blocked, true);
   assert.deepEqual(photoState(["", ""], false), {
     blocked: false,
     reason: "2枚を読み取ります",
@@ -86,7 +87,14 @@ test("applyTocResult: 前の読み取りの総ページ数は引き継がない"
 test("failText: 種類ごとの表示", () => {
   assert.match(failText("AIRateLimitError: x").title, /利用上限/);
   assert.match(failText("AITimeoutError: x").title, /時間内/);
-  assert.match(failText("TocNotFoundError: x").title, /目次が見つかりません/);
+  assert.match(
+    failText("TocNotFoundError: x").title,
+    /本の情報が読み取れません/,
+  );
+  assert.match(
+    failText("TocNotFoundError: x", true).title,
+    /目次が見つかりません/,
+  );
   assert.match(failText(null).title, /うまく処理できません/);
 });
 
@@ -157,8 +165,8 @@ test("applySearchResult: 書名・著者は検索条件から。別の本の著�
 
 test("failText: 検索は写真の文言を出さない", () => {
   for (const e of ["AITimeoutError: x", "TocNotFoundError: x"]) {
-    assert.match(failText(e).text, /写真/);
-    assert.doesNotMatch(failText(e, true).text, /写真/);
+    assert.match(failText(e).text, /写真|写っている/);
+    assert.doesNotMatch(failText(e, true).text, /写真|写っている/);
   }
 });
 
@@ -197,4 +205,73 @@ test("applyTocResult: 節があればセクションごと。章の開始がな�
   ]);
   assert.equal(new Set(keys).size, keys.length);
   assert.ok(draft.nextKey > Math.max(...keys));
+});
+
+const bookResult = (
+  title: string | null,
+  author: string | null,
+  chapters = [{ title: "一", page_start: 1 }],
+) => ({
+  title,
+  author,
+  total_pages: null,
+  chapters,
+  sources: [],
+  warnings: [],
+});
+
+test("applyTocResult: 書名・著者を入れ、次の読み取りで置き換える", () => {
+  const first = applyTocResult(newBookDraft(), bookResult("本", "著"));
+  assert.deepEqual([first.title, first.author], ["本", "著"]);
+  const second = applyTocResult(first, bookResult("別の本", null));
+  assert.deepEqual([second.title, second.author], ["別の本", ""]);
+});
+
+test("applyTocResult: 手で入力した書名・著者は上書きしない", () => {
+  const typed = { ...newBookDraft(), title: "手入力", author: "自分" };
+  const draft = applyTocResult(typed, bookResult("本", "著"));
+  assert.deepEqual([draft.title, draft.author], ["手入力", "自分"]);
+  // 読み取った値を直した場合も、次の読み取りで戻さない
+  const edited = {
+    ...applyTocResult(newBookDraft(), bookResult("本", "著")),
+    title: "直した",
+  };
+  assert.equal(applyTocResult(edited, bookResult("本", "著")).title, "直した");
+});
+
+test("applyTocResult: 章が読めなければ、入力済みの章を消さない", () => {
+  const before = applyTocResult(newBookDraft(), bookResult(null, null));
+  const after = applyTocResult(before, bookResult("本", null, []));
+  assert.equal(after.title, "本");
+  assert.deepEqual(after.chapters, before.chapters);
+  assert.equal(after.nextKey, before.nextKey);
+});
+
+test("capImages: 12枚を超える分は足さず、知らせる", () => {
+  assert.equal(capImages(10, ["a", "b"]).message, "");
+  const over = capImages(10, ["a", "b", "c"]);
+  assert.deepEqual(over.added, ["a", "b"]);
+  assert.match(over.message, /1枚は追加していません/);
+});
+
+test("applyTocResult: 章が読めなければ、前に読んだ総ページ数も残す", () => {
+  const before = applyTocResult(newBookDraft(), {
+    ...bookResult(null, null),
+    total_pages: 240,
+  });
+  const after = applyTocResult(before, bookResult("本", null, []));
+  assert.deepEqual([after.total, after.aiTotal], ["240", "240"]);
+});
+
+test("applySearchResult: 写真で読んだ扱いを解除する", () => {
+  const read = applyTocResult(newBookDraft(), bookResult("本", "著"));
+  const searched = applySearchResult(read, bookResult(null, null), {
+    title: "本",
+    author: "著",
+    isbn: "",
+  });
+  assert.deepEqual(
+    [searched.aiTitle, searched.aiAuthor],
+    [undefined, undefined],
+  );
 });

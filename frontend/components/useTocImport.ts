@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, uploadTocImage } from "@/lib/api";
 import { POLL_MS, queueAhead, type JobStatus } from "@/lib/aiSuggest";
 import {
+  capImages,
   emptyQuery,
   imageError,
   jobQuery,
@@ -63,7 +64,7 @@ function writeJob(id: number | null, source: JobSource = "photo") {
 const active = (s: JobStatus) => s === "pending" || s === "running";
 
 /**
- * 本の登録シートの「目次の写真」「ネット検索」の状態(入力・送信・ジョブのポーリング)。
+ * 本の登録シートの「本の写真」「ネット検索」の状態(入力・送信・ジョブのポーリング)。
  * シートを閉じても続くように、読書画面が持つ。onResult は、シートが開いている間に
  * 結果が出たら(開き直したときも)1回呼ぶ。query は検索のときだけ渡す。
  */
@@ -76,6 +77,8 @@ export function useTocImport({
 }) {
   const [method, setMethod] = useState<BookMethod>("manual");
   const [images, setImages] = useState<TocImage[]>([]);
+  /** 上限を超えて選んだときの知らせ */
+  const [capMessage, setCapMessage] = useState("");
   const [query, setQuery] = useState<TocQuery>(emptyQuery);
   const [jobId, setJobId] = useState<number | null>(null);
   /** 直近のジョブ(または送信中)の作り方 */
@@ -165,19 +168,25 @@ export function useTocImport({
     resultRef.current(job.result, jobQuery(job));
   }, [open, job]);
 
-  const addFiles = useCallback((files: File[]) => {
-    setSendError(null);
-    const added = files.map((file) => ({
-      id: nextImage.current++,
-      file,
-      url: URL.createObjectURL(file),
-      error: imageError(file),
-    }));
-    setImages((xs) => [...xs, ...added]);
-  }, []);
+  const addFiles = useCallback(
+    (files: File[]) => {
+      setSendError(null);
+      const capped = capImages(images.length, files);
+      setCapMessage(capped.message);
+      const added = capped.added.map((file) => ({
+        id: nextImage.current++,
+        file,
+        url: URL.createObjectURL(file),
+        error: imageError(file),
+      }));
+      setImages([...images, ...added]);
+    },
+    [images],
+  );
 
   const removeImage = useCallback((id: number) => {
     setSendError(null);
+    setCapMessage("");
     setImages((xs) => {
       const target = xs.find((x) => x.id === id);
       if (target) URL.revokeObjectURL(target.url);
@@ -186,6 +195,7 @@ export function useTocImport({
   }, []);
 
   const clearImages = useCallback(() => {
+    setCapMessage("");
     setImages((xs) => {
       xs.forEach((x) => URL.revokeObjectURL(x.url));
       return [];
@@ -217,6 +227,7 @@ export function useTocImport({
     if (photo.blocked || busy) return;
     setSendingFrom("photo");
     setSendError(null);
+    setCapMessage("");
     // 前の結果は、新しいジョブを登録できるまで残す(送信に失敗したら元の表示に戻す)
     let importId: string | null = null;
     try {
@@ -317,6 +328,7 @@ export function useTocImport({
     method,
     setMethod,
     images,
+    capMessage,
     addFiles,
     removeImage,
     query,
