@@ -253,3 +253,25 @@ test("capImages: 12枚を超える分は足さず、知らせる", () => {
   assert.deepEqual(over.added, ["a", "b"]);
   assert.match(over.message, /1枚は追加していません/);
 });
+
+test("applyTocResult: 章が読めなければ、前に読んだ総ページ数も残す", () => {
+  const before = applyTocResult(newBookDraft(), {
+    ...bookResult(null, null),
+    total_pages: 240,
+  });
+  const after = applyTocResult(before, bookResult("本", null, []));
+  assert.deepEqual([after.total, after.aiTotal], ["240", "240"]);
+});
+
+test("applySearchResult: 写真で読んだ扱いを解除する", () => {
+  const read = applyTocResult(newBookDraft(), bookResult("本", "著"));
+  const searched = applySearchResult(read, bookResult(null, null), {
+    title: "本",
+    author: "著",
+    isbn: "",
+  });
+  assert.deepEqual(
+    [searched.aiTitle, searched.aiAuthor],
+    [undefined, undefined],
+  );
+});

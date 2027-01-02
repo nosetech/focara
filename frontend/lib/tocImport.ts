@@ -195,14 +195,16 @@ export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
   const typed = draft.total === draft.aiTotal ? "" : draft.total;
   const title = readField(draft.title, draft.aiTitle, result.title);
   const author = readField(draft.author, draft.aiAuthor, result.author);
+  // 章が読めなかったときは章を残すので、その終了ページに使う総ページ数も消さない
+  const keepTotal = chapters.length === 0 && aiTotal === undefined;
   const book = {
     ...draft,
     title: title.value,
     aiTitle: title.ai,
     author: author.value,
     aiAuthor: author.ai,
-    total: aiTotal ?? typed,
-    aiTotal,
+    total: keepTotal ? draft.total : (aiTotal ?? typed),
+    aiTotal: keepTotal ? draft.aiTotal : aiTotal,
   };
   if (chapters.length === 0) return book;
   return {

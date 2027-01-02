@@ -288,7 +288,8 @@ def _search(provider: AIProvider, query: dict[str, Any]) -> dict[str, Any]:
     sources = _sources(output.get("sources"))
     if not sources:
         validated["warnings"].append(NO_SOURCES_WARNING)
-    return {**validated, "sources": sources}
+    # 書名・著者は画面で検索条件の値を入れるので、AI が返しても使わない
+    return {**validated, "title": None, "author": None, "sources": sources}
 
 
 jobs.register_handler(KIND, run)

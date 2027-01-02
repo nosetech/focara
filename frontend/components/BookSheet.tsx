@@ -699,16 +699,16 @@ export function BookSheet({
                         ? "ネットで調べた結果です。参照元と照らして、書名・ページ数・章を確かめてから登録してください。"
                         : "写真から読み取った結果です。読み違いがないか確かめて、必要なら直してから登録してください。"}
                     </p>
-                    {[...new Set(read.warnings)].map((w) => (
-                      // 章が読めなかったときの警告は目立たせる
-                      <p
-                        key={w}
-                        data-warn={read.chapters.length === 0 || undefined}
-                      >
-                        {read.chapters.length === 0 && <WarnIcon />}
-                        {w}
-                      </p>
-                    ))}
+                    {[...new Set(read.warnings)].map((w) => {
+                      // 目次が写っていない警告は目立たせる
+                      const noToc = w.startsWith("目次が写っていない");
+                      return (
+                        <p key={w} data-warn={noToc || undefined}>
+                          {noToc && <WarnIcon />}
+                          {w}
+                        </p>
+                      );
+                    })}
                   </div>
                 </div>
               )}
