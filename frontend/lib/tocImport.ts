@@ -1,4 +1,4 @@
-/** 目次の写真の読み取りとネット検索。デザインは project/feature/issue-262-book-sheet.dc.html。 */
+/** 目次の写真の読み取りとネット検索。デザインは project/BookSheet.dc.html。 */
 import type { JobStatus } from "./aiSuggest";
 import {
   hasSections,

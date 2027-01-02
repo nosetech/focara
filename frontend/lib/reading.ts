@@ -1,4 +1,4 @@
-/** 読書(本と章の子タスク)の型と計算。デザインは project/feature/issue-248-*.dc.html と issue-262-*.dc.html。 */
+/** 読書(本と章の子タスク)の型と計算。デザインは project/Focara 読書画面.dc.html と project/BookSheet.dc.html。 */
 import { slotName } from "./habits.ts";
 import { formatEstimate } from "./inbox.ts";
 import type { TimeSlot } from "./run.ts";

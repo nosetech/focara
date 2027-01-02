@@ -60,9 +60,9 @@ frontend(`frontend/` で実行。npm):
   - `Focara 整理画面.dc.html`: 整理画面(デスクトップ中心)
   - `HabitSheet.dc.html`: 習慣の作成・編集シート
   - `Focara アイコン案.dc.html`: アプリアイコン案
-  - 読書(#247。依頼文は `docs/design-prompt-ui-reading.md`。マスターへの統合前のため `project/feature/` 配下):
-    - `feature/issue-248-reading.dc.html`: 読書画面(本の一覧、進捗、章のタスクとメモ、要約)
-    - `feature/issue-248-book-sheet.dc.html`: 本の登録・確認シート(手入力 / 目次の写真 / ネット検索)
+  - `Focara 読書画面.dc.html`: 読書画面(本の一覧、進捗、章・節のタスクとメモ、要約)
+  - `BookSheet.dc.html`: 本の登録・確認シート(手入力 / 目次の写真 / ネット検索、章ごと / セクションごと)
+  - 読書のうちマスターへの統合前のもの(#247。依頼文は `docs/design-prompt-ui-reading.md`。`project/feature/` 配下):
     - `feature/issue-248-task-detail.dc.html`: 読書の子タスク詳細(本への導線)
     - `feature/issue-248-run.dc.html`: 実行画面のメモ入力欄とページ範囲
     - `feature/issue-258-organize.dc.html`: 整理画面(3枠割り当て・カレンダー)の読書バッジ

@@ -1,4 +1,4 @@
-/* 値は issue-248-reading.dc.html に合わせる。基本はモバイル、900px 以上でデスクトップ。 */
+/* 値は Focara 読書画面.dc.html に合わせる。基本はモバイル、900px 以上でデスクトップ。 */
 .root {
   min-height: 100%;
   display: flex;
@@ -377,7 +377,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-/* 節のある章の見出しと、その節の行(issue-262-reading.dc.html) */
+/* 節のある章の見出しと、その節の行(Focara 読書画面.dc.html) */
 .chapter[data-section] {
   margin-left: 14px;
 }

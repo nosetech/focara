@@ -1,4 +1,4 @@
-/* 値は issue-248-book-sheet.dc.html に合わせる。外枠は TaskDetail.module.css を使う */
+/* 値は BookSheet.dc.html に合わせる。外枠は TaskDetail.module.css を使う */
 
 /* モバイルは全画面のボトムシート */
 .root[data-variant="sheet"] .sheet {
@@ -730,7 +730,7 @@
   }
 }
 
-/* 節の単位(issue-262-book-sheet.dc.html) */
+/* 節の単位(BookSheet.dc.html) */
 .chTitle[data-bold] {
   font-weight: 700;
 }
