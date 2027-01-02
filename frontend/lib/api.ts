@@ -116,7 +116,7 @@ export async function importHolidaysCsv<T>(file: Blob): Promise<T> {
   return postFile<T>(buildUrl("/holidays/import"), file, "text/csv");
 }
 
-/** 目次の写真を1枚送る。2枚目以降は、返った import_id を指定する(形式は backend が中身で判定する)。 */
+/** 本の写真を1枚送る。2枚目以降は、返った import_id を指定する(形式は backend が中身で判定する)。 */
 export async function uploadTocImage(
   file: Blob,
   importId: string | null,

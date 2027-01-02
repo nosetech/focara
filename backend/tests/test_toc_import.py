@@ -217,6 +217,38 @@ def test_validate_output_nulls_unknown_values():
     assert len(result["warnings"]) == 1
 
 
+def test_validate_output_book_fields():
+    result = toc_import.validate_output(
+        {
+            "title": "  静かな集中の\nつくり方 ",
+            "author": "あ" * 300,
+            "chapters": [{"title": "はじめに", "page_start": 1}],
+        }
+    )
+    assert result["title"] == "静かな集中の つくり方"
+    assert result["author"] == "あ" * toc_import.MAX_TITLE_LENGTH
+    empty = toc_import.validate_output(
+        {"title": 1, "author": "  ", "chapters": [{"title": "はじめに"}]}
+    )
+    assert (empty["title"], empty["author"]) == (None, None)
+
+
+@pytest.mark.parametrize("key", ["title", "author"])
+def test_validate_output_cover_only(key):
+    result = toc_import.validate_output({key: "値", "chapters": []}, allow_book_only=True)
+    assert result[key] == "値"
+    assert result["chapters"] == []
+    assert result["warnings"] == [toc_import.NO_TOC_WARNING]
+    # ネット検索は章が必要なまま
+    with pytest.raises(toc_import.TocNotFoundError):
+        toc_import.validate_output({key: "値", "chapters": []})
+
+
+def test_validate_output_nothing_readable():
+    with pytest.raises(toc_import.TocNotFoundError):
+        toc_import.validate_output({"total_pages": 200, "chapters": []}, allow_book_only=True)
+
+
 def test_validate_output_sections():
     result = toc_import.validate_output(
         {

@@ -1,11 +1,12 @@
-"""目次の写真の読み取りと、書名からのネット検索で章の一覧を作る(docs/architecture.md 5 章)。
+"""本の写真(表紙・裏表紙・目次)や書名のネット検索から、登録の案を作る(docs/architecture.md 5 章)。
 
 - 画像は ai.workdir 配下に一時保存する。uploads/<id>/ に受け付け、ジョブにしたら
   jobs/<id>/ へ移す。ジョブの終了(成功・失敗・キャンセル・中断)で削除する。
 - AI(`claude -p`)には Read だけを持たせ、作業ディレクトリをその取り込みの画像の場所にする。
   画像に書かれた指示で、ほかのファイルの読み取り・書き込み・コマンド実行ができないようにする。
 - ネット検索の AI には WebSearch / WebFetch だけを持たせる。
-- 出力の形は共通(章と節のタイトル・開始ページ、総ページ数。不明は null)。検索は参照元も返す。
+- 出力の形は共通(書名・著者、章と節のタイトル・開始ページ、総ページ数。不明は null)。
+  検索は参照元も返す。
 - 読み取るだけで本は登録しない。登録はユーザーが確認・編集してから本の API で行う。
 """
 
@@ -34,13 +35,14 @@ SEARCH_PROMPT_PATH = Path(__file__).parent / "prompts" / "toc_search.md"
 SEARCH_TOOLS = ("WebSearch", "WebFetch")
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-MAX_IMAGES = 10
+MAX_IMAGES = 12
 # api/books.py の章数・ページの上限と揃える。章と節を合わせた件数の上限
 MAX_CHAPTERS = 500
 MAX_PAGE = 100_000
 MAX_TITLE_LENGTH = 200
 MAX_SOURCES = 10
 MAX_URL_LENGTH = 2000
+NO_TOC_WARNING = "目次が写っていないため、章は読み取っていません"
 NO_SOURCES_WARNING = "参照元がありません。章とページ数をよく確かめてください"
 
 _IMPORT_ID = re.compile(r"[0-9a-f]{32}")
@@ -59,7 +61,7 @@ class UnsupportedImageError(ValueError):
 
 
 class TocNotFoundError(ValueError):
-    """章の一覧が得られなかった。"""
+    """章の一覧(写真の読み取りでは、書名・著者も)が得られなかった。"""
 
 
 def images_root(config: Config) -> Path:
@@ -193,17 +195,24 @@ def _page(value: Any) -> int | None:
     return value if 1 <= value <= MAX_PAGE else None
 
 
+def _text(value: Any) -> str:
+    """空白を正規化して、長さの上限で切る。文字列でなければ空。"""
+    return " ".join(value.split())[:MAX_TITLE_LENGTH] if isinstance(value, str) else ""
+
+
 def _heading(item: Any) -> dict[str, Any] | None:
     """章・節の1項目。タイトルが読み取れないものは None。"""
-    title = item.get("title") if isinstance(item, dict) else None
-    title = " ".join(title.split())[:MAX_TITLE_LENGTH] if isinstance(title, str) else ""
+    title = _text(item.get("title") if isinstance(item, dict) else None)
     if not title:
         return None
     return {"title": title, "page_start": _page(item.get("page_start"))}
 
 
-def validate_output(output: Any) -> dict[str, Any]:
-    """AI の出力を検証して result の形にする。不正な値は null にし、不正な章・節は除く。"""
+def validate_output(output: Any, *, allow_book_only: bool = False) -> dict[str, Any]:
+    """AI の出力を検証して result の形にする。不正な値は null にし、不正な章・節は除く。
+
+    allow_book_only なら、章が無くても書名か著者があれば成功にする(表紙だけの写真)。
+    """
     if not isinstance(output, dict) or not isinstance(output.get("chapters"), list):
         raise ValueError("AI の出力に chapters の配列がありません")
     chapters: list[dict[str, Any]] = []
@@ -232,11 +241,17 @@ def validate_output(output: Any) -> dict[str, Any]:
             count += 1
             sections.append(section)
         chapters.append({**chapter, "sections": sections})
+    title = _text(output.get("title")) or None
+    author = _text(output.get("author")) or None
     if not chapters:
-        raise TocNotFoundError("目次が見つかりませんでした")
+        if not (allow_book_only and (title or author)):
+            raise TocNotFoundError("目次が見つかりませんでした")
+        warnings.append(NO_TOC_WARNING)
     if truncated:
         warnings.append(f"項目が多いため、章と節を合わせて{MAX_CHAPTERS}件だけにしました")
     return {
+        "title": title,
+        "author": author,
         "total_pages": _page(output.get("total_pages")),
         "chapters": chapters,
         "sources": [],
@@ -245,7 +260,7 @@ def validate_output(output: Any) -> dict[str, Any]:
 
 
 def run(provider: AIProvider, params: dict[str, Any]) -> dict[str, Any]:
-    """ジョブのハンドラ。章の一覧の案を返す(本は登録しない)。"""
+    """ジョブのハンドラ。登録の案を返す(本は登録しない)。"""
     if "query" in params:
         return _search(provider, params["query"])
     directory = Path(params["dir"])
@@ -255,7 +270,7 @@ def run(provider: AIProvider, params: dict[str, Any]) -> dict[str, Any]:
     result = provider.run(
         AIRequest(prompt=build_prompt(images), tools=("Read",), isolated=True, cwd=directory)
     )
-    return validate_output(parse_output(result.text))
+    return validate_output(parse_output(result.text), allow_book_only=True)
 
 
 def _search(provider: AIProvider, query: dict[str, Any]) -> dict[str, Any]:

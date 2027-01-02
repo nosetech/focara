@@ -1,4 +1,4 @@
-/** 目次の写真の読み取りとネット検索。デザインは project/BookSheet.dc.html。 */
+/** 本の写真の読み取りとネット検索。デザインは project/BookSheet.dc.html。 */
 import type { JobStatus } from "./aiSuggest";
 import {
   hasSections,
@@ -8,7 +8,7 @@ import {
 } from "./reading.ts";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-export const MAX_IMAGES = 10;
+export const MAX_IMAGES = 12;
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export interface TocHeading {
@@ -17,6 +17,9 @@ export interface TocHeading {
 }
 
 export interface TocResult {
+  /** 写真の読み取りだけが返す。読めなければ null */
+  title?: string | null;
+  author?: string | null;
   total_pages: number | null;
   chapters: (TocHeading & { sections?: TocHeading[] })[];
   sources: string[];
@@ -50,6 +53,22 @@ export interface TocJob {
   result: TocResult | null;
   error: string | null;
   started_at: string | null;
+}
+
+/** 上限まで足せる写真と、超えて足さなかった分の知らせ。 */
+export function capImages<T>(
+  count: number,
+  files: readonly T[],
+): { added: T[]; message: string } {
+  const added = files.slice(0, Math.max(0, MAX_IMAGES - count));
+  const over = files.length - added.length;
+  return {
+    added,
+    message:
+      over > 0
+        ? `選べるのは${MAX_IMAGES}枚までです。${over}枚は追加していません`
+        : "",
+  };
 }
 
 /** 読み取れない写真の理由(読み取れるなら空)。 */
@@ -126,10 +145,32 @@ export function applySearchResult(
   // 書名が空なら、手で入れた著者として残す
   const sameBook = !draft.title || draft.title === query.title;
   const author = query.author || (sameBook ? draft.author : "");
-  return { ...applyTocResult(draft, result), title: query.title, author };
+  // 検索条件の値は手で入力した値として扱う
+  return {
+    ...applyTocResult(draft, result),
+    title: query.title,
+    author,
+    aiTitle: undefined,
+    aiAuthor: undefined,
+  };
 }
 
-/** 読み取った案を入力欄に入れる。書名・著者などの入力は残し、章は置き換える。 */
+/** 書名・著者。手で入れた値は残し、空欄と前の読み取りで入れた欄だけを置き換える。 */
+function readField(
+  current: string,
+  previous: string | undefined,
+  read: string | null | undefined,
+): { value: string; ai: string | undefined } {
+  const typed = current === previous ? "" : current;
+  return typed
+    ? { value: typed, ai: undefined }
+    : { value: read ?? "", ai: read ?? undefined };
+}
+
+/**
+ * 読み取った案を入力欄に入れる。手で入れた書名・著者は残し、章は置き換える
+ * (章が読めなかった場合は変えない)。
+ */
 export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
   let key = draft.nextKey;
   const heading = (title: string, page: number | null): ChapterDraft => ({
@@ -152,10 +193,20 @@ export function applyTocResult(draft: BookDraft, result: TocResult): BookDraft {
     result.total_pages === null ? undefined : String(result.total_pages);
   // 手で入れた値は残し、前の読み取りで入れた値は引き継がない
   const typed = draft.total === draft.aiTotal ? "" : draft.total;
-  return {
+  const title = readField(draft.title, draft.aiTitle, result.title);
+  const author = readField(draft.author, draft.aiAuthor, result.author);
+  const book = {
     ...draft,
+    title: title.value,
+    aiTitle: title.ai,
+    author: author.value,
+    aiAuthor: author.ai,
     total: aiTotal ?? typed,
     aiTotal,
+  };
+  if (chapters.length === 0) return book;
+  return {
+    ...book,
     chapters,
     nextKey: key,
     unit: hasSections(chapters) ? "section" : "chapter",
@@ -187,10 +238,12 @@ export function failText(
     };
   if (e.startsWith("TocNotFoundError"))
     return {
-      title: "目次が見つかりませんでした",
+      title: search
+        ? "目次が見つかりませんでした"
+        : "本の情報が読み取れませんでした",
       text: search
         ? "この書名では目次を見つけられませんでした。著者やISBNを足して調べ直すか、手入力で登録してください。"
-        : "写真に目次のページが写っているか確認してください。ページの一部だけでも読み取れることがあります。",
+        : "表紙・裏表紙・目次が写っているか確認してください。ページの一部だけでも読み取れることがあります。",
     };
   return {
     title: "うまく処理できませんでした",

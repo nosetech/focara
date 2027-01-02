@@ -234,6 +234,9 @@ export interface ChapterDraft {
 export interface BookDraft {
   title: string;
   author: string;
+  /** 写真の読み取りで入れた書名・著者(次の読み取りで置き換える) */
+  aiTitle?: string;
+  aiAuthor?: string;
   total: string;
   /** 写真の読み取りで入れた総ページ数(次の読み取りで分からなければ消す) */
   aiTotal?: string;

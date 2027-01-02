@@ -1,4 +1,4 @@
-/* 値は BookSheet.dc.html の「目次の写真」「ネット検索」に合わせる */
+/* 値は BookSheet.dc.html の「本の写真」「ネット検索」に合わせる */
 
 .photo {
   margin-top: 14px;
@@ -102,6 +102,11 @@
 .add[data-disabled] {
   opacity: 0.4;
   cursor: default;
+}
+
+.add[data-full] {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .add input {

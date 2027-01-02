@@ -86,6 +86,19 @@
   gap: 8px;
 }
 
+.aiNote p[data-warn] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: color-mix(in oklab, var(--danger) 62%, var(--ink2));
+}
+
+.aiNote p[data-warn] svg {
+  margin-top: 0;
+  color: inherit;
+}
+
 .aiNote svg {
   flex: none;
   margin-top: 4px;
