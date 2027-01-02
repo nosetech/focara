@@ -309,6 +309,8 @@ class Task(Base):
     page_start: Mapped[int | None] = mapped_column(Integer)
     page_end: Mapped[int | None] = mapped_column(Integer)
     chapter_order: Mapped[int | None] = mapped_column(Integer)
+    # 節の単位で登録した子タスクが属する章の名前。章の単位のタスクは NULL
+    chapter_title: Mapped[str | None] = mapped_column(String)
     memo: Mapped[str | None] = mapped_column(Text)
     # 曜日種別: weekday(平日)/ holiday(休日)/ NULL(未分類)。3枠割り当ての候補の絞り込みに使う
     day_type: Mapped[str | None] = mapped_column(String)

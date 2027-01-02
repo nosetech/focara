@@ -1,4 +1,4 @@
-/* 値は issue-248-book-sheet.dc.html に合わせる。外枠は TaskDetail.module.css を使う */
+/* 値は BookSheet.dc.html に合わせる。外枠は TaskDetail.module.css を使う */
 
 /* モバイルは全画面のボトムシート */
 .root[data-variant="sheet"] .sheet {
@@ -222,8 +222,43 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 8px;
+}
+
+.chTitleGroup {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.units {
+  flex: none;
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--sunk);
+}
+
+.units button {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.units button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .chLabel {
@@ -693,4 +728,198 @@
   .spinner {
     animation: none;
   }
+}
+
+/* 節の単位(BookSheet.dc.html) */
+.chTitle[data-bold] {
+  font-weight: 700;
+}
+
+.row[data-kind="solo"] {
+  padding-top: 10px;
+}
+
+.rowNote {
+  padding-left: 2px;
+  font-size: 11.5px;
+  color: var(--ink3);
+}
+
+.group {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.groupHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 8px;
+}
+
+.groupMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-left: 2px;
+  font-size: 11.5px;
+  color: var(--ink3);
+}
+
+.groupMeta b,
+.mono {
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
+.sections .row {
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+  padding: 7px 0;
+}
+
+.fixedStart,
+.headEnd {
+  height: 40px;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--ink2);
+}
+
+.fixedStart {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--sunk);
+}
+
+.fixedStart[data-bad] {
+  border-color: var(--danger);
+}
+
+.root[data-variant="panel"] .fixedStart,
+.root[data-variant="panel"] .headEnd {
+  height: 32px;
+  font-size: 13px;
+}
+
+.est[data-head] {
+  font-weight: 500;
+}
+
+.root[data-variant="panel"] .sections {
+  margin-left: 14px;
+}
+
+.addSection {
+  align-self: flex-start;
+  margin-top: 2px;
+  height: 30px;
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink2);
+  font-family: inherit;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.addSection:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+
+/* 単位の切り替えの確認 */
+.root[data-variant="panel"] .sheet {
+  position: relative;
+}
+
+.confirmBack {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--backdrop);
+}
+
+.confirm {
+  position: absolute;
+  z-index: 21;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 20px calc(34px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+
+.root[data-variant="panel"] .confirm {
+  left: 24px;
+  right: 24px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  padding: 22px;
+  border-radius: 16px;
+}
+
+.confirmTitle {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.confirmText {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink2);
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.confirmActions button {
+  flex: 1;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.root[data-variant="panel"] .confirmActions button {
+  flex: none;
+}
+
+.confirmActions button[data-primary] {
+  border: none;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 700;
 }

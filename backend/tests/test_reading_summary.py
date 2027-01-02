@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -176,3 +178,28 @@ def test_failed_apply_rolls_back(client, engine, monkeypatch):
 
     assert client.get(f"/api/ai/jobs/{job_id}").json()["status"] == "failed"
     assert _get(client, book)["summary"] is None
+
+
+def test_section_memos_are_grouped_by_chapter(client, engine):
+    chapters = [
+        {"title": "はじめに"},
+        {"title": "1.1", "chapter_title": "第1章"},
+        {"title": "1.2", "chapter_title": "第1章"},
+    ]
+    book = client.post("/api/books", json={"title": "本", "chapters": chapters}).json()
+    for i, task in enumerate(book["tasks"]):
+        client.patch(f"/api/tasks/{task['id']}", json={"memo": f"学び{i}"})
+    _summarize(client, book)
+    provider = FakeProvider()
+    _run(engine, provider)
+
+    prompt = provider.requests[0].prompt
+    sent = json.loads(prompt[prompt.rindex("\n{\n") :])
+    assert sent["chapters"] == [
+        {"title": "はじめに", "memo": "学び0"},
+        {
+            "title": "第1章",
+            "sections": [{"title": "1.1", "memo": "学び1"}, {"title": "1.2", "memo": "学び2"}],
+        },
+    ]
+    assert _get(client, book)["summary_memo_count"] == 3

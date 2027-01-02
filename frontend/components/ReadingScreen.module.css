@@ -1,4 +1,4 @@
-/* 値は issue-248-reading.dc.html に合わせる。基本はモバイル、900px 以上でデスクトップ。 */
+/* 値は Focara 読書画面.dc.html に合わせる。基本はモバイル、900px 以上でデスクトップ。 */
 .root {
   min-height: 100%;
   display: flex;
@@ -377,6 +377,42 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* 節のある章の見出しと、その節の行(Focara 読書画面.dc.html) */
+.chapter[data-section] {
+  margin-left: 14px;
+}
+
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 8px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.groupHead h4 {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.groupMeta {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.groupMeta [data-rest] {
+  color: var(--ink2);
+}
+
 .chapter[data-selected] {
   background: var(--sunk);
   border-radius: 10px;
@@ -666,6 +702,10 @@
 
   .titles h2 {
     font-size: 24px;
+  }
+
+  .chapter[data-section] {
+    margin-left: 26px;
   }
 
   .dialog {

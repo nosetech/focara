@@ -44,16 +44,35 @@ def latest_job(session: Session, book_id: int, status: str | None = None) -> AIJ
 
 
 def chapter_memos(session: Session, book: Book) -> list[dict[str, str]]:
-    """メモのある章を章順に返す。"""
+    """メモのある章・節を読む順に返す。節は所属する章の名前(chapter)を持つ。"""
     tasks = session.scalars(
         select(Task).where(Task.book_id == book.id).order_by(Task.chapter_order, Task.id)
     )
     prefix = f"{book.title}: "
-    return [
-        {"title": t.title.removeprefix(prefix), "memo": t.memo.strip()}
-        for t in tasks
-        if t.memo and t.memo.strip()
-    ]
+    memos = []
+    for t in tasks:
+        if not (t.memo and t.memo.strip()):
+            continue
+        memo = {"title": t.title.removeprefix(prefix), "memo": t.memo.strip()}
+        if t.chapter_title:
+            memo["title"] = memo["title"].removeprefix(f"{t.chapter_title} / ")
+            memo["chapter"] = t.chapter_title
+        memos.append(memo)
+    return memos
+
+
+def _by_chapter(memos: list[dict[str, str]]) -> list[dict[str, Any]]:
+    """節のメモを章ごとにまとめる(読む順で隣り合う同じ章の節を1つにする)。"""
+    chapters: list[dict[str, Any]] = []
+    for memo in memos:
+        name = memo.get("chapter")
+        if name is None:
+            chapters.append(memo)
+            continue
+        if not chapters or "sections" not in chapters[-1] or chapters[-1]["title"] != name:
+            chapters.append({"title": name, "sections": []})
+        chapters[-1]["sections"].append({"title": memo["title"], "memo": memo["memo"]})
+    return chapters
 
 
 def enqueue(session: Session, book: Book) -> AIJob:
@@ -69,7 +88,7 @@ def enqueue(session: Session, book: Book) -> AIJob:
 
 def build_prompt(params: dict[str, Any]) -> str:
     template = PROMPT_PATH.read_text(encoding="utf-8")
-    book = {"title": params["title"], "chapters": params["chapters"]}
+    book = {"title": params["title"], "chapters": _by_chapter(params["chapters"])}
     return template.replace("{{book}}", json.dumps(book, ensure_ascii=False, indent=2))
 
 

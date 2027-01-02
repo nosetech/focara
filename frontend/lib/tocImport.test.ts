@@ -161,3 +161,40 @@ test("failText: 検索は写真の文言を出さない", () => {
     assert.doesNotMatch(failText(e, true).text, /写真/);
   }
 });
+
+test("applyTocResult: 節があればセクションごと。章の開始がなければ最初の節を使う", () => {
+  const draft = applyTocResult(
+    { ...newBookDraft(), title: "本", total: "100" },
+    {
+      total_pages: null,
+      chapters: [
+        {
+          title: "一",
+          page_start: null,
+          sections: [
+            { title: "1.1", page_start: 5 },
+            { title: "1.2", page_start: 20 },
+          ],
+        },
+        { title: "付録", page_start: 90, sections: [] },
+      ],
+      sources: [],
+      warnings: [],
+    },
+  );
+  assert.equal(draft.unit, "section");
+  assert.deepEqual(
+    deriveDraft(draft).rows.map((r) => [r.draft.title, r.start, r.end]),
+    [
+      ["1.1", 5, 19],
+      ["1.2", 20, 89],
+      ["付録", 90, 100],
+    ],
+  );
+  const keys = draft.chapters.flatMap((c) => [
+    c.key,
+    ...(c.sections ?? []).map((s) => s.key),
+  ]);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(draft.nextKey > Math.max(...keys));
+});
