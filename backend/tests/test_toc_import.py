@@ -105,7 +105,7 @@ def test_reads_images_in_order_and_removes_them(client, engine, config):
     assert request.prompt.index("page-01.png") < request.prompt.index("page-02.jpg")
     job = _job(client, job_id)
     assert job["status"] == "succeeded"
-    assert job["result"]["chapters"] == OUTPUT["chapters"]
+    assert job["result"]["chapters"] == [{**c, "sections": []} for c in OUTPUT["chapters"]]
     assert job["result"]["total_pages"] is None
     assert _files(config) == []
     assert not request.cwd.exists()
@@ -211,9 +211,51 @@ def test_validate_output_nulls_unknown_values():
     )
     assert result["total_pages"] is None
     assert result["chapters"] == [
-        {"title": "第1章 始まり", "page_start": None},
-        {"title": "第2章", "page_start": None},
+        {"title": "第1章 始まり", "page_start": None, "sections": []},
+        {"title": "第2章", "page_start": None, "sections": []},
     ]
+    assert len(result["warnings"]) == 1
+
+
+def test_validate_output_sections():
+    result = toc_import.validate_output(
+        {
+            "chapters": [
+                {
+                    "title": "第1章",
+                    "page_start": 3,
+                    "sections": [
+                        {"title": " 1.1\n 節 ", "page_start": 5, "sections": [{"title": "深い"}]},
+                        {"title": "", "page_start": 6},
+                        {"title": "1.2", "page_start": 0},
+                        "不正",
+                    ],
+                },
+                {"title": "付録", "sections": None},
+            ],
+        }
+    )
+    assert result["chapters"] == [
+        {
+            "title": "第1章",
+            "page_start": 3,
+            "sections": [
+                {"title": "1.1 節", "page_start": 5},
+                {"title": "1.2", "page_start": None},
+            ],
+        },
+        {"title": "付録", "page_start": None, "sections": []},
+    ]
+    assert len(result["warnings"]) == 2
+
+
+def test_validate_output_limits_chapters_and_sections_together():
+    sections = [{"title": f"節{i}"} for i in range(toc_import.MAX_CHAPTERS)]
+    result = toc_import.validate_output(
+        {"chapters": [{"title": "第1章", "sections": sections}, {"title": "第2章"}]}
+    )
+    assert [c["title"] for c in result["chapters"]] == ["第1章"]
+    assert len(result["chapters"][0]["sections"]) == toc_import.MAX_CHAPTERS - 1
     assert len(result["warnings"]) == 1
 
 

@@ -126,6 +126,28 @@ def test_progress_list_and_detail(client):
     assert client.get("/api/books/999").status_code == 404
 
 
+def test_create_section_tasks(client):
+    chapters = [
+        {"title": "はじめに", "page_start": 1, "page_end": 4},
+        {"title": "1.1", "chapter_title": "第1章", "page_start": 5, "page_end": 5},
+        {"title": "1.2", "chapter_title": "第1章", "page_start": 5, "page_end": 12},
+    ]
+    book = _book(client, chapters=chapters, total_pages=12)
+
+    assert [t["title"] for t in book["tasks"]] == [
+        "本: はじめに",
+        "本: 第1章 / 1.1",
+        "本: 第1章 / 1.2",
+    ]
+    assert [t["chapter_title"] for t in book["tasks"]] == [None, "第1章", "第1章"]
+    assert [t["estimate_minutes"] for t in book["tasks"]] == [8, 2, 16]
+    for t in book["tasks"]:
+        client.post(f"/api/tasks/{t['id']}/complete", json={})
+    # 同じページを含むタスクがあっても、1回だけ数える
+    assert client.get(f"/api/books/{book['id']}").json()["done_pages"] == 12
+    assert client.get("/api/books").json()[0]["done_pages"] == 12
+
+
 def test_update_changes_only_book(client):
     book = _book(client)
     res = client.patch(f"/api/books/{book['id']}", json={"title": "改題", "minutes_per_page": 5})

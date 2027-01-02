@@ -29,7 +29,10 @@ MinutesPerPage = Annotated[int, Field(ge=1, le=60)]
 
 
 class ChapterIn(BaseModel):
+    """子タスク1件分。節の単位では title が節の名前、chapter_title が章の名前。"""
+
     title: Title
+    chapter_title: Title | None = None
     page_start: Page | None = None
     page_end: Page | None = None
 
@@ -96,6 +99,7 @@ class BookOut(BookFields):
 
 class BookTaskOut(TaskOut):
     chapter_order: int | None = None
+    chapter_title: str | None = None
 
 
 class SummaryJob(BaseModel):
@@ -122,28 +126,51 @@ class BookDetail(BookOut):
 
 def _progress(session: Session, book_id: int | None = None) -> dict[int, dict[str, int]]:
     done = Task.status == "done"
-    # ページ数が分からない章は NULL になり、合計に含まれない
-    pages = Task.page_end - Task.page_start + 1
     stmt = (
         select(
             Task.book_id,
             func.count().label("total_chapters"),
             func.sum(case((done, 1), else_=0)).label("done_chapters"),
-            func.coalesce(func.sum(case((done, pages))), 0).label("done_pages"),
         )
         .where(Task.book_id.is_not(None))
         .group_by(Task.book_id)
     )
     if book_id is not None:
         stmt = stmt.where(Task.book_id == book_id)
+    pages = _done_pages(session, book_id)
     return {
         row.book_id: {
             "total_chapters": row.total_chapters,
             "done_chapters": row.done_chapters,
-            "done_pages": row.done_pages,
+            "done_pages": pages.get(row.book_id, 0),
         }
         for row in session.execute(stmt)
     }
+
+
+def _done_pages(session: Session, book_id: int | None) -> dict[int, int]:
+    """本ごとの完了したページ数。複数のタスクが含むページは1回だけ数える。"""
+    # ページ範囲が分からないタスクは含めない
+    stmt = (
+        select(Task.book_id, Task.page_start, Task.page_end)
+        .where(
+            Task.book_id.is_not(None),
+            Task.status == "done",
+            Task.page_start.is_not(None),
+            Task.page_end.is_not(None),
+        )
+        .order_by(Task.book_id, Task.page_start)
+    )
+    if book_id is not None:
+        stmt = stmt.where(Task.book_id == book_id)
+    totals: dict[int, int] = {}
+    last: dict[int, int] = {}  # 本ごとの、数え終えた最後のページ
+    for row in session.execute(stmt):
+        counted = last.get(row.book_id, 0)
+        added = max(0, row.page_end - max(row.page_start - 1, counted))
+        totals[row.book_id] = totals.get(row.book_id, 0) + added
+        last[row.book_id] = max(counted, row.page_end)
+    return totals
 
 
 def _to_out(book: Book, progress: dict[int, dict[str, int]]) -> BookOut:
@@ -188,6 +215,11 @@ def _estimate(chapter: ChapterIn, minutes_per_page: int) -> int | None:
     return (chapter.page_end - chapter.page_start + 1) * minutes_per_page
 
 
+def _task_title(book_title: str, chapter: ChapterIn) -> str:
+    names = [chapter.chapter_title, chapter.title]
+    return f"{book_title}: {' / '.join(n for n in names if n)}"
+
+
 @router.get("", response_model=list[BookOut])
 def list_books(session: SessionDep) -> list[BookOut]:
     progress = _progress(session)
@@ -201,14 +233,14 @@ def get_book(book_id: int, session: SessionDep) -> BookDetail:
 
 @router.post("", response_model=BookDetail, status_code=201)
 def create_book(body: BookCreate, session: SessionDep) -> BookDetail:
-    """本と章ごとの子タスクを1トランザクションで登録する。"""
+    """本と章(または節)ごとの子タスクを1トランザクションで登録する。"""
     ensure_project_open(session, body.project_id)
     values = body.model_dump(exclude={"chapters"})
     values["minutes_per_page"] = body.minutes_per_page or DEFAULT_MINUTES_PER_PAGE
     book = Book(**values)
     book.tasks = [
         Task(
-            title=f"{book.title}: {chapter.title}",
+            title=_task_title(book.title, chapter),
             status="next",
             source="user",
             project_id=body.project_id,
@@ -216,6 +248,7 @@ def create_book(body: BookCreate, session: SessionDep) -> BookDetail:
             page_start=chapter.page_start,
             page_end=chapter.page_end,
             chapter_order=order,
+            chapter_title=chapter.chapter_title,
         )
         for order, chapter in enumerate(body.chapters)
     ]

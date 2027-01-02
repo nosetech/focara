@@ -5,7 +5,7 @@
 - AI(`claude -p`)には Read だけを持たせ、作業ディレクトリをその取り込みの画像の場所にする。
   画像に書かれた指示で、ほかのファイルの読み取り・書き込み・コマンド実行ができないようにする。
 - ネット検索の AI には WebSearch / WebFetch だけを持たせる。
-- 出力の形は共通(章タイトル・開始ページ・総ページ数。不明は null)。検索は参照元も返す。
+- 出力の形は共通(章と節のタイトル・開始ページ、総ページ数。不明は null)。検索は参照元も返す。
 - 読み取るだけで本は登録しない。登録はユーザーが確認・編集してから本の API で行う。
 """
 
@@ -35,7 +35,7 @@ SEARCH_TOOLS = ("WebSearch", "WebFetch")
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGES = 10
-# api/books.py の章数・ページの上限と揃える
+# api/books.py の章数・ページの上限と揃える。章と節を合わせた件数の上限
 MAX_CHAPTERS = 500
 MAX_PAGE = 100_000
 MAX_TITLE_LENGTH = 200
@@ -193,26 +193,52 @@ def _page(value: Any) -> int | None:
     return value if 1 <= value <= MAX_PAGE else None
 
 
+def _heading(item: Any) -> dict[str, Any] | None:
+    """章・節の1項目。タイトルが読み取れないものは None。"""
+    title = item.get("title") if isinstance(item, dict) else None
+    title = " ".join(title.split())[:MAX_TITLE_LENGTH] if isinstance(title, str) else ""
+    if not title:
+        return None
+    return {"title": title, "page_start": _page(item.get("page_start"))}
+
+
 def validate_output(output: Any) -> dict[str, Any]:
-    """AI の出力を検証して result の形にする。不正な値は null にし、不正な章は除く。"""
+    """AI の出力を検証して result の形にする。不正な値は null にし、不正な章・節は除く。"""
     if not isinstance(output, dict) or not isinstance(output.get("chapters"), list):
         raise ValueError("AI の出力に chapters の配列がありません")
     chapters: list[dict[str, Any]] = []
     warnings: list[str] = []
+    count = 0  # 章と節を合わせた件数
+    truncated = False
     for item in output["chapters"]:
-        title = item.get("title") if isinstance(item, dict) else None
-        title = " ".join(title.split())[:MAX_TITLE_LENGTH] if isinstance(title, str) else ""
-        if not title:
+        chapter = _heading(item)
+        if chapter is None:
             warnings.append("章タイトルが読み取れない項目を除きました")
             continue
-        chapters.append({"title": title, "page_start": _page(item.get("page_start"))})
+        if count >= MAX_CHAPTERS:
+            truncated = True
+            break
+        count += 1
+        sections = []
+        raw = item.get("sections")
+        for section_item in raw if isinstance(raw, list) else []:
+            section = _heading(section_item)
+            if section is None:
+                warnings.append("節タイトルが読み取れない項目を除きました")
+                continue
+            if count >= MAX_CHAPTERS:
+                truncated = True
+                break
+            count += 1
+            sections.append(section)
+        chapters.append({**chapter, "sections": sections})
     if not chapters:
         raise TocNotFoundError("目次が見つかりませんでした")
-    if len(chapters) > MAX_CHAPTERS:
-        warnings.append(f"章が多いため、先頭の{MAX_CHAPTERS}件だけにしました")
+    if truncated:
+        warnings.append(f"項目が多いため、章と節を合わせて{MAX_CHAPTERS}件だけにしました")
     return {
         "total_pages": _page(output.get("total_pages")),
-        "chapters": chapters[:MAX_CHAPTERS],
+        "chapters": chapters,
         "sources": [],
         "warnings": warnings,
     }
